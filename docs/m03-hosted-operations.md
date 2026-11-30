@@ -38,6 +38,7 @@ Run node scripts/m03-hosted-acceptance.mjs PHASE FIXTURE_JSON, using the [fixtur
 | Phase | Prerequisite and evidence |
 |---|---|
 | baseline | Seed two distinct marker/attachment pairs with fewer than 100 visible events each. Map Aster and pause the external scheduler. Assert protected hosts, readiness, positive and negative identity, file/search/event scope, and idempotent sync. Record checkpoint. |
+| rate-budget and rate-control | Start rate-budget from controlled synthetic egress A. As soon as it records a 429, within the same budget window run rate-control from independent egress B and require 200. Record both sanitized run references in rateLimit. |
 | ingress | Verify binary and oversize input rejection through the protected ingress. Configure one remaining 3-byte quota allowance for two separate scratch assets and provide both IDs. Record the two-source rate limit result and its run references from preapproved synthetic sign-in checks. |
 | revised | Start the approved scheduler after publishing a new revision and record the previous checkpoint, expected version and publication time. Verify the tick caught up and the reference is current. |
 | withdrawn | Withdraw the same published asset in Atlas. Confirm both receiver display and direct consumer retrieval deny access. |

@@ -24,7 +24,12 @@ assert(
   "Use: node scripts/m03-recovery-snapshot.mjs atlas|memoire",
 );
 assert.equal(process.env.M03_SYNTHETIC_HOSTED_TEST, "approved");
-const dsn = new URL(process.env.M03_SNAPSHOT_DATABASE_URL);
+let dsn;
+try {
+  dsn = new URL(process.env.M03_SNAPSHOT_DATABASE_URL);
+} catch {
+  throw new Error("Invalid staging snapshot DSN");
+}
 assert(["postgres:", "postgresql:"].includes(dsn.protocol));
 assert.equal(dsn.searchParams.get("sslmode"), "verify-full");
 assert.equal(dsn.hostname, process.env.M03_SNAPSHOT_DATABASE_HOST);

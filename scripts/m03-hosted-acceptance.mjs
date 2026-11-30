@@ -9,6 +9,8 @@ const phases = [
   "withdrawn",
   "revoked",
   "ingress",
+  "rate-budget",
+  "rate-control",
   "recovery",
   "operations",
 ];
@@ -256,7 +258,28 @@ if (phase === "recovery") {
       ),
     );
 
-  if (phase === "baseline") {
+  if (phase === "rate-budget") {
+    // Run from a dedicated, quiet synthetic egress during the signed test window.
+    // A bounded test allows for one clock-minute rollover.
+    for (let attempt = 1; attempt <= 61; attempt++) {
+      const response = await request(atlas, "/api/session", {
+        body: { key: randomUUID() },
+      });
+      status(response, [401, 429], "Atlas login budget");
+      if (response.status === 429) {
+        output("rate-budget", { httpStatus: 429, attempts: attempt });
+        break;
+      }
+      if (attempt === 61)
+        assert.fail("Atlas login budget did not reject the bounded test");
+    }
+  } else if (phase === "rate-control") {
+    const response = await request(atlas, "/api/session", {
+      body: { key: env("M03_BIRCH_ATLAS_KEY") },
+    });
+    status(response, [200], "Separate synthetic egress");
+    output("rate-control", { httpStatus: 200 });
+  } else if (phase === "baseline") {
     for (const [host, route] of [
       [atlas, "/api/health/live"],
       [memoire, receiver],

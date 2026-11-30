@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: enexiaplatform/memoire
-          ref: 0c789cbb81d1fbb4f0cf7d12e3767c250f99681d
+          ref: 469752ee6f371e3cbfc369d76e113a4ac755ddf9
           path: .local/memoire-receiver
           persist-credentials: false
       - run: npm ci --prefix .local/memoire-receiver

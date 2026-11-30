@@ -191,6 +191,9 @@ try {
   mapping.issuer = process.env.SUPABASE_URL;
   let loseAck = true;
   process.env.MEMOIRE_ATLAS_CONSUMER_KEY = consumer.key;
+  const edgeKey = opaque();
+  process.env.MEMOIRE_ATLAS_EDGE_KEY = edgeKey;
+  mapping.origin = "https://atlas-staging.invalid";
   const mapp = express();
   mapp.use(express.json());
   mapp.all(
@@ -198,6 +201,9 @@ try {
     atlasReceiver({
       mapping,
       fetchImpl: (url, opts) => {
+        assert.equal(url.origin, mapping.origin);
+        assert.equal(opts.redirect, "error");
+        assert.equal(opts.headers["x-vercel-protection-bypass"], edgeKey);
         if (
           loseAck &&
           String(url).endsWith("/checkpoint") &&
@@ -206,7 +212,12 @@ try {
           loseAck = false;
           throw Error("simulated interrupted acknowledgement");
         }
-        return fetch(url, opts);
+        const { ["x-vercel-protection-bypass"]: ignored, ...headers } =
+          opts.headers;
+        return fetch(new URL(url.pathname + url.search, origin), {
+          ...opts,
+          headers,
+        });
       },
     }),
   );

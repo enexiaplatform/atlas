@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: enexiaplatform/memoire
-          ref: f51e469e1014d4d7836ea88c8308f95d0a981529
+          ref: ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732
           path: .local/memoire-receiver
           persist-credentials: false
       - run: npm ci --prefix .local/memoire-receiver
@@ -42,6 +42,37 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Record the verified M03 release pair
+        env:
+          EXPECTED_ATLAS_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+          const head = cwd => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
+          const manifest = JSON.parse(readFileSync('docs/m03-staging-manifest.json', 'utf8'));
+          const atlasGitHead = head('.');
+          const memoireGitHead = head('.local/memoire-receiver');
+          assert.equal(atlasGitHead, process.env.EXPECTED_ATLAS_HEAD);
+          assert.equal(memoireGitHead, manifest.memoire.gitHead);
+          mkdirSync('test-results', { recursive: true });
+          writeFileSync('test-results/release-binding.json', JSON.stringify({
+            atlasRepository: process.env.GITHUB_REPOSITORY,
+            atlasGitHead,
+            memoireRepository: 'enexiaplatform/memoire',
+            memoireGitHead,
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: process.env.GITHUB_RUN_ATTEMPT
+          }, null, 2) + '\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-m03-release-binding
+          path: test-results/release-binding.json
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -11,7 +11,12 @@
     "releaseAndRestoreApprover": "Product Owner"
   },
   "atlas": {
-    "gitHead": "ae43d94de2419695e0293ea44ec982ab16bcbc11",
+    "gitHeadBinding": {
+      "source": "successful exact-head Verify Atlas workflow",
+      "artifact": "atlas-m03-release-binding",
+      "file": "release-binding.json",
+      "field": "atlasGitHead"
+    },
     "hostingProject": null,
     "origin": null,
     "postgresProject": null,
@@ -44,7 +49,7 @@
     "postgresRegion": "ap-southeast-1"
   },
   "memoire": {
-    "gitHead": "469752ee6f371e3cbfc369d76e113a4ac755ddf9",
+    "gitHead": "ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732",
     "hostingProject": null,
     "origin": null,
     "supabaseProject": null,

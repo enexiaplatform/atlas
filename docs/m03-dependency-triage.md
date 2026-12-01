@@ -1,5 +1,11 @@
 # Memoire M03 dependency triage
 
+## Release candidate disposition
+
+The dependency remediation commit 0c789cbb81d1fbb4f0cf7d12e3767c250f99681d addresses the original 11 affected package rows. A fresh release-candidate audit identified additional React Router and cross-spawn findings. The final receiver candidate ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732 refreshes the lockfile to React Router and React Router DOM 7.18.7 and cross-spawn 7.1.2 within their existing package ranges. Full and runtime audits report zero findings. [React Router SSR](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f) · [React Router deserializer](https://github.com/advisories/GHSA-qhgm-jj2j-75wj) · [cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
+
+## Original audit inventory
+
 Observed 2026-11-30 on receiver head f51e469e1014d4d7836ea88c8308f95d0a981529. Full npm audit exited 1 with 11 affected package rows (eight moderate, three high). There are ten distinct upstream advisories. npm rolls their severity up through dependents and groups six Vite advisories under one package row. Runtime-only npm audit exited 0. Atlas full audit also returned zero. Sources are the npm audit JSON, npm ls --all and the GitHub advisory records linked below. These are static exposure assessments. No incident evidence was observed and CI success alone does not measure exposure.
 
 | Affected npm audit row | Installed | Exposure and disposition |

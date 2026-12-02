@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
@@ -107,7 +107,22 @@ try {
   await page.getByLabel("Search knowledge").fill("unnamed scanner");
   await page.getByRole("heading", { name: "Cited passages" }).waitFor();
   await page.locator("blockquote").first().waitFor();
+  assert.equal(await button("Export evidence JSON").isEnabled(), false);
+  await page.getByRole("checkbox", {name: "Select excerpt 1", exact: true}).check();
+  assert.equal(await button("Export evidence JSON").isEnabled(), false);
+  await page.getByRole("checkbox", {name: "I am authorized to export selected excerpts"}).check();
+  const evidenceDownloadEvent = page.waitForEvent("download");
+  await button("Export evidence JSON").click();
+  const evidenceDownload = await evidenceDownloadEvent;
+  assert.equal(evidenceDownload.suggestedFilename(), "atlas-evidence-snapshot.json");
+  const pack = JSON.parse(await readFile(await evidenceDownload.path(), "utf8"));
+  assert.equal(pack.schema, "atlas.evidence-snapshot.v1");
+  assert.equal(pack.query, "unnamed scanner");
+  assert.equal(pack.citations.length, 1);
+  assert.ok(pack.citations[0].sourceId);
+  assert.ok(pack.citations[0].excerpt);
   await page.getByLabel("Search knowledge").fill("nomatchxyz");
+  assert.equal(await button("Export evidence JSON").count(), 0);
   await page
     .getByText("No supporting passage was found for this query.")
     .waitFor();

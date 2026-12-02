@@ -36,6 +36,8 @@ import {
 } from "./data";
 import { Mark, Topography, AssetIcon, domainColor } from "./visual";
 import { WorkspaceControls } from "./admin";
+import { ReportBuilder, blankReport } from "./report-builder";
+import { addSnapshots, citationKey } from "./report-model.mjs";
 import { Library } from "./library";
 import { AssetDetail } from "./detail";
 import { Editor, Field } from "./editor";
@@ -49,6 +51,7 @@ const nav = [
   ["Research workspace", FileSearch],
   ["Strategy & GTM", Target],
   ["Knowledge assistant", Sparkles],
+  ["Report builder", FileCheck2],
   ["Administration", Settings2],
 ] as const;
 function Login({ done }: { done: (m: Me) => void }) {
@@ -235,6 +238,7 @@ function Shell({
     window.scrollTo(0, 0);
   }
   const can = w.role === "editor" || w.role === "reviewer";
+  const [report, setReport] = useState(blankReport);
   return (
     <div className="shell">
       {mobile && (
@@ -273,7 +277,7 @@ function Shell({
         <nav>
           {nav.map(([name, Icon], i) => (
             <div key={name}>
-              {[0, 4, 7].includes(i) && (
+              {[0, 4, 8].includes(i) && (
                 <div className="navlabel">
                   {i === 0 ? "Workspace" : i === 4 ? "Intelligence" : "Manage"}
                 </div>
@@ -513,6 +517,13 @@ function Shell({
                 </section>
               </div>
             </>
+          ) : page === "Report builder" ? (
+            <ReportBuilder
+              base={base}
+              report={report}
+              change={setReport}
+              browse={go}
+            />
           ) : page === "Administration" ? (
             <Admin
               base={base}
@@ -538,6 +549,25 @@ function Shell({
                 open={open}
                 editor={can}
                 reload={() => R((n) => n + 1)}
+                addRecords={(items, matrix) => {
+                  setReport((current) => ({
+                    ...current,
+                    assets: addSnapshots(current.assets, items, (a) => a.id),
+                    comparison: matrix ? items : current.comparison,
+                  }));
+                  go("Report builder");
+                }}
+                addEvidence={(items) => {
+                  setReport((current) => ({
+                    ...current,
+                    citations: addSnapshots(
+                      current.citations,
+                      items,
+                      citationKey,
+                    ),
+                  }));
+                  go("Report builder");
+                }}
               />
             </>
           )}

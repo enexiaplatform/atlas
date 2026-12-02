@@ -14,6 +14,12 @@ try {
   await db.migrate();
   const pilot = await seed(db);
   await upgradePilot(db, pilot);
+  await db.tx((c) =>
+    c.query("insert into memberships values($1,$2,'viewer')", [
+      pilot.unrelated.workspace,
+      pilot.admin.user,
+    ]),
+  );
   const app = application(db, { previewUser: pilot.admin.user });
   app.use(express.static(resolve("dist")));
   server = app.listen(0, "127.0.0.1");
@@ -33,7 +39,9 @@ try {
     if (["error", "warning"].includes(msg.type()))
       issues.push(msg.text() + " " + msg.location().url);
   });
-  await page.goto("http://127.0.0.1:" + server.address().port);
+  await page.goto(
+    "http://127.0.0.1:" + server.address().port + "/#" + pilot.admin.workspace,
+  );
   assert.match(await page.title(), /Enexia Atlas/);
   const button = (name, exact = true) =>
     page.getByRole("button", { name, exact });
@@ -93,9 +101,17 @@ try {
     .check();
   await heading("Record comparison");
   await page.getByRole("table", { name: "Field coverage" }).waitFor();
-  const differenceFilter = page.getByRole("checkbox", { name: "Show differences and missing fields only" });
+  const differenceFilter = page.getByRole("checkbox", {
+    name: "Show differences and missing fields only",
+  });
   await differenceFilter.check();
   await differenceFilter.uncheck();
+  assert.equal(await button("Export comparison CSV").isEnabled(), false);
+  await page
+    .getByRole("checkbox", {
+      name: "I am authorized to export selected records",
+    })
+    .check();
   const downloadEvent = page.waitForEvent("download");
   await button("Export comparison CSV").click();
   const download = await downloadEvent;
@@ -109,6 +125,22 @@ try {
     .locator("section.panel")
     .filter({ has: page.getByRole("heading", { name: "Record comparison" }) })
     .screenshot({ path: resolve(out, "comparison.png") });
+  await button("Add comparison to report").click();
+  await heading("Competitive intelligence report");
+  await page.getByLabel("Report title").fill("Synthetic scanner benchmark");
+  await page
+    .getByLabel("Research objective")
+    .fill("Compare two fictional instruments");
+  await page.getByLabel("Research scope").fill("Synthetic pilot products");
+  await page.getByLabel("Research date").fill("2026-12-02");
+  await page.getByLabel("Audience").fill("Research team");
+  await page
+    .getByLabel("Key findings")
+    .fill("The comparison has unresolved fields.");
+  await page
+    .getByLabel("Strategic recommendations")
+    .fill("Collect independent pricing evidence.");
+  await button("Intelligence database").click();
   await button("Save view").click();
   await page.getByLabel("View name").fill("Pilot view");
   await page
@@ -121,14 +153,25 @@ try {
   await page.getByRole("heading", { name: "Cited passages" }).waitFor();
   await page.locator("blockquote").first().waitFor();
   assert.equal(await button("Export evidence JSON").isEnabled(), false);
-  await page.getByRole("checkbox", {name: "Select excerpt 1", exact: true}).check();
+  await page
+    .getByRole("checkbox", { name: "Select excerpt 1", exact: true })
+    .check();
   assert.equal(await button("Export evidence JSON").isEnabled(), false);
-  await page.getByRole("checkbox", {name: "I am authorized to export selected excerpts"}).check();
+  await page
+    .getByRole("checkbox", {
+      name: "I am authorized to export selected excerpts",
+    })
+    .check();
   const evidenceDownloadEvent = page.waitForEvent("download");
   await button("Export evidence JSON").click();
   const evidenceDownload = await evidenceDownloadEvent;
-  assert.equal(evidenceDownload.suggestedFilename(), "atlas-evidence-snapshot.json");
-  const pack = JSON.parse(await readFile(await evidenceDownload.path(), "utf8"));
+  assert.equal(
+    evidenceDownload.suggestedFilename(),
+    "atlas-evidence-snapshot.json",
+  );
+  const pack = JSON.parse(
+    await readFile(await evidenceDownload.path(), "utf8"),
+  );
   assert.equal(pack.schema, "atlas.evidence-snapshot.v1");
   assert.equal(pack.query, "unnamed scanner");
   assert.equal(pack.citations.length, 1);
@@ -139,6 +182,55 @@ try {
   await page
     .getByText("No supporting passage was found for this query.")
     .waitFor();
+  await page.getByLabel("Search knowledge").fill("unnamed scanner");
+  await page
+    .getByRole("checkbox", { name: "Select excerpt 1", exact: true })
+    .check();
+  await button("Add evidence to report").click();
+  await heading("Competitive intelligence report");
+  await button("Preview report").click();
+  await heading("Synthetic scanner benchmark");
+  await page.getByRole("table", { name: "Report comparison matrix" }).waitFor();
+  assert.equal(await button("Export report JSON").isEnabled(), false);
+  await page
+    .getByRole("checkbox", { name: "I am authorized to share this snapshot" })
+    .check();
+  for (const [label, filename] of [
+    ["Export report JSON", "atlas-competitive-report.json"],
+    ["Export Markdown", "atlas-competitive-report.md"],
+    ["Export matrix CSV", "atlas-comparison.csv"],
+  ]) {
+    const event = page.waitForEvent("download");
+    await button(label).click();
+    const file = await event;
+    assert.equal(file.suggestedFilename(), filename);
+    const contents = await readFile(await file.path(), "utf8");
+    if (filename.endsWith(".json")) {
+      const data = JSON.parse(contents);
+      assert.equal(data.citations[0].sourceId, pack.citations[0].sourceId);
+      assert.equal(
+        data.citations[0].recordVersion,
+        pack.citations[0].recordVersion,
+      );
+      assert.equal(data.comparison.assetIds.length, 2);
+      assert.equal(data.pricing.length, 0);
+    } else if (filename.endsWith(".md")) {
+      assert.match(contents, /## Source References/);
+      assert.ok(contents.includes(pack.citations[0].sourceId));
+    } else assert.equal(contents, csv);
+  }
+  await page
+    .locator(".report-preview")
+    .screenshot({ path: resolve(out, "report-desktop.png") });
+  await page.emulateMedia({ media: "print" });
+  assert.equal(
+    await page.locator(".report-compose").first().isVisible(),
+    false,
+  );
+  assert.equal(await page.locator(".report-preview").isVisible(), true);
+  await page.pdf({ path: resolve(out, "report-print.pdf") });
+  await page.emulateMedia({ media: "screen" });
+
   await button("Knowledge library").click();
   await button("Import").click();
   await page
@@ -183,6 +275,62 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await button("Open navigation").click();
+  await button("Report builder").click();
+  await button("Preview report").click();
+  await heading("Synthetic scanner benchmark");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page
+    .locator(".report-preview")
+    .screenshot({ path: resolve(out, "report-mobile.png") });
+  const sourceUrl =
+    new URL(page.url()).origin +
+    "/api/v1/workspaces/" +
+    pilot.admin.workspace +
+    "/assets/" +
+    pack.citations[0].assetId;
+  const source = await (await page.request.get(sourceUrl)).json();
+  const review = async (lifecycle) => {
+    const record = await (await page.request.get(sourceUrl)).json();
+    const response = await page.request.post(sourceUrl + "/review", {
+      headers: {
+        "If-Match": String(record.version),
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      data: {
+        lifecycle_status: lifecycle,
+        verification_status: record.verification_status,
+      },
+    });
+    assert.equal(response.status(), 200, await response.text());
+  };
+  await review(source.lifecycle_status);
+  await button("Preview report").click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "source revision changed" })
+    .waitFor();
+  assert.equal(await button("Export report JSON").isEnabled(), false);
+  await review("Archived");
+  await button("Preview report").click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "unavailable or archived" })
+    .waitFor();
+  await button("Open navigation").click();
+  await page
+    .getByLabel("Active workspace")
+    .selectOption(pilot.unrelated.workspace);
+  await heading("Knowledge overview");
+  await button("Open navigation").click();
+  await button("Report builder").click();
+  assert.equal(await page.getByLabel("Report title").inputValue(), "");
+  assert.equal(await button("Preview report").isEnabled(), false);
+  assert.equal(await page.getByText("Synthetic scanner benchmark").count(), 0);
   assert.deepEqual(issues, []);
   console.log(
     "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy and responsive navigation. Clean browser console.",

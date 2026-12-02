@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { chromium } from "playwright";
@@ -92,6 +92,19 @@ try {
     })
     .check();
   await heading("Record comparison");
+  await page.getByRole("table", { name: "Field coverage" }).waitFor();
+  const differenceFilter = page.getByRole("checkbox", { name: "Show differences and missing fields only" });
+  await differenceFilter.check();
+  await differenceFilter.uncheck();
+  const downloadEvent = page.waitForEvent("download");
+  await button("Export comparison CSV").click();
+  const download = await downloadEvent;
+  assert.equal(download.suggestedFilename(), "atlas-comparison.csv");
+  const csv = await readFile(await download.path(), "utf8");
+  assert.match(csv, /Digital slide scanner/);
+  assert.match(csv, /Verification/);
+  assert.ok(csv.startsWith("\uFEFF"));
+
   await page
     .locator("section.panel")
     .filter({ has: page.getByRole("heading", { name: "Record comparison" }) })

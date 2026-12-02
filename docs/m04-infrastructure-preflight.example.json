@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "environment": "isolated-hosted-staging",
+  "data": "synthetic-only",
+  "release": {
+    "atlas": "b0abce7a0faa027091c074bf795856f019980bc4",
+    "memoire": "ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732"
+  },
+  "controls": {
+    "autoDeploy": false,
+    "productionDeploy": false,
+    "liveMigration": false,
+    "binaryIngestion": false,
+    "automaticMerge": false,
+    "schedulerEnabled": false
+  },
+  "providers": {
+    "vercel": {
+      "teamId": null,
+      "capacityEvidence": null,
+      "operatorEvidence": null,
+      "protectionEntitlementEvidence": null
+    },
+    "supabase": {
+      "organizationId": null,
+      "capacityEvidence": null,
+      "operatorEvidence": null
+    }
+  },
+  "targets": {
+    "atlas": {
+      "vercelProjectId": null,
+      "supabaseProjectRef": null,
+      "previewOrigin": null,
+      "issuerOrigin": null,
+      "vercelRegion": "sin1",
+      "supabaseRegion": "ap-southeast-1",
+      "gitAutoDeploy": false,
+      "productionAliasAssigned": false,
+      "protectedPreview": null,
+      "isolationEvidence": null,
+      "protectionEvidence": null,
+      "roleEvidence": null
+    },
+    "memoire": {
+      "vercelProjectId": null,
+      "supabaseProjectRef": null,
+      "previewOrigin": null,
+      "issuerOrigin": null,
+      "vercelRegion": "sin1",
+      "supabaseRegion": "ap-southeast-1",
+      "gitAutoDeploy": false,
+      "productionAliasAssigned": false,
+      "protectedPreview": null,
+      "isolationEvidence": null,
+      "protectionEvidence": null,
+      "roleEvidence": null
+    }
+  },
+  "excludedExistingTargets": {
+    "vercelProjectIds": [],
+    "supabaseProjectRefs": [],
+    "inventoryEvidence": null
+  },
+  "budget": {
+    "currency": "USD",
+    "monthlyEstimateCents": null,
+    "monthlyCeilingCents": null,
+    "costEvidence": null
+  },
+  "operations": {
+    "platformOwner": null,
+    "atlasOperator": null,
+    "memoireOperator": null,
+    "databaseOperator": null,
+    "identityOperator": null,
+    "securityOperator": null,
+    "runnerEvidence": null,
+    "tokenSourceEvidence": null,
+    "backupDestinationEvidence": null,
+    "alertRouteEvidence": null,
+    "backupEncrypted": null,
+    "backupIntervalMinutes": 30,
+    "retentionDays": 7,
+    "revocationTargetMinutes": 15,
+    "rpoMinutes": 60,
+    "rtoMinutes": 120
+  },
+  "provisioningApproval": {
+    "decision": "PENDING",
+    "owner": null,
+    "recordReference": null,
+    "approvedAt": null
+  }
+}

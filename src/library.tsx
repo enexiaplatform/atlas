@@ -21,6 +21,7 @@ import {
 import { types, states, verification } from "../shared/contracts.mjs";
 import { Modal, Field } from "./editor";
 import { Comparison } from "./comparison";
+import { EvidenceWorkbench, type Citation } from "./evidence-workbench";
 import { Neighborhood } from "./graph";
 import { AssetIcon } from "./visual";
 const columns = [
@@ -55,18 +56,13 @@ export function Library({
   reload: () => void;
   editor: boolean;
 }) {
-  type Citation = {
-    id: string;
-    source_id: string;
-    title: string;
-    source: string;
-    passage: string;
-    claim: string;
-    kind: string;
-    version: number;
-    verification_status: string;
-  };
-  const [citations, setCitations] = useState<Citation[]>([]),
+  const [citationResult, setCitationResult] = useState<{
+    filters: Filters;
+    base: string;
+    rev: number;
+    items: Citation[];
+    failed: boolean;
+  }>(),
     [preview, setPreview] = useState<{
       count: number;
       records: {
@@ -116,7 +112,7 @@ export function Library({
             ? await api<Citation[]>(base + "/passages?" + query)
             : [];
         if (live) {
-          setCitations(citations);
+          if (assistant) setCitationResult({filters: f, base, rev, items: citations, failed: false});
           if (graph && !focus && r.items.length) {
             const first = await api<Detail>(base + "/assets/" + r.items[0].id);
             if (!live) return;
@@ -127,7 +123,10 @@ export function Library({
           E("");
         }
       } catch (e) {
-        if (live) E(String(e));
+        if (live) {
+          E(String(e));
+          if (assistant) setCitationResult({filters: f, base, rev, items: [], failed: true});
+        }
       }
     }, 120);
     return () => {
@@ -149,6 +148,7 @@ export function Library({
       live = false;
     };
   }, [base, rev, database]);
+  const currentCitations = citationResult?.filters === f && citationResult.base === base && citationResult.rev === rev ? citationResult : undefined;
   async function graphFocus(id: string) {
     try {
       G(await api<Detail>(base + "/assets/" + id));
@@ -274,24 +274,14 @@ export function Library({
       ) : (
         <>
           {assistant && f.q.trim() && (
-            <section className="panel reader">
-              <h2>Cited passages</h2>
-              {!citations.length && (
-                <p>No supporting passage was found for this query.</p>
-              )}
-              {citations.map((c) => (
-                <blockquote key={c.source_id}>
-                  <b>{c.claim}</b>
-                  <p>{c.passage}</p>
-                  <button className="link" onClick={() => open(c.id)}>
-                    {c.source} · {c.title} · v{c.version}
-                  </button>
-                  <small>
-                    {c.kind} · {c.verification_status}
-                  </small>
-                </blockquote>
-              ))}
-            </section>
+            currentCitations && !currentCitations.failed ? (
+              <EvidenceWorkbench citations={currentCitations.items} query={f.q} open={open} />
+            ) : (
+              <section className="panel reader">
+                <h2>Cited passages</h2>
+                <p role="status">{currentCitations?.failed ? "Evidence retrieval failed. Change the query to retry." : "Retrieving current evidence…"}</p>
+              </section>
+            )
           )}
           {page === "Research workspace" && (
             <div className="panel reader">

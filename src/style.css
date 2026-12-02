@@ -877,3 +877,66 @@ hr {
   font-size: 10px;
   color: var(--accent);
 }
+
+.report-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+  margin-block: 12px;
+}
+.report-workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.report-preview {
+  margin-top: 16px;
+}
+.report-preview section + section {
+  margin-top: 20px;
+}
+.report-preview p {
+  white-space: pre-wrap;
+}
+@media (max-width: 600px) {
+  .report-matrix table {
+    min-width: 100%;
+  }
+  .report-matrix :is(th, td) {
+    padding: 8px;
+  }
+}
+@media print {
+  body:has(.report-workspace) .side,
+  body:has(.report-workspace) .top,
+  body:has(.report-workspace) .report-compose,
+  .report-preview:not(.report-printable) {
+    display: none;
+  }
+  body:has(.report-workspace) .shell,
+  body:has(.report-workspace) .body,
+  body:has(.report-workspace) .content,
+  .report-preview,
+  .report-preview .tablewrap {
+    display: block;
+    width: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    color: black;
+    background: white;
+    box-shadow: none;
+  }
+  .report-preview table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .report-preview :is(th, td, small, p) {
+    color: black;
+    background: white;
+    border-color: #ccc;
+  }
+  .report-preview h3 {
+    break-after: avoid;
+  }
+}

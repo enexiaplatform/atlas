@@ -1063,3 +1063,44 @@ hr {
   .market-grid { grid-template-columns: minmax(0, 1fr); }
   .market-record > :first-child { width: 100%; }
 }
+
+.decision-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 10px;
+}
+.decision-options fieldset,
+.decision-action {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0 0 10px;
+}
+.decision-options .field,
+.decision-action .field {
+  margin-bottom: 8px;
+}
+.decision-scoring {
+  margin-top: 12px;
+}
+.decision-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 10px;
+}
+.decision-ref {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-block: 5px;
+}
+.decision-preview li {
+  margin-block: 4px;
+}
+@media (max-width: 600px) {
+  .decision-evidence { grid-template-columns: minmax(0, 1fr); }
+}

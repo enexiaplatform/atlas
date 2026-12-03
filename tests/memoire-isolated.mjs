@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  buildDecision,
+  proposedActionPlan,
+  MEMOIRE_REVISION,
+} from "../src/decision-model.mjs";
 import { randomUUID } from "node:crypto";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +19,48 @@ const sibling = resolve(
 );
 const { atlasReceiver } = await import(
   pathToFileURL(join(sibling, "api/_atlasReference.js"))
+);
+const receiverHead = execFileSync("git", ["rev-parse", "HEAD"], {
+  cwd: sibling,
+  encoding: "utf8",
+}).trim();
+assert.equal(receiverHead, MEMOIRE_REVISION);
+const { isCommercialDecision } = await import(
+  pathToFileURL(
+    join(sibling, "src/domain/commercialKernel/commercialDecision.ts"),
+  )
+);
+const { requestsPlanWrite } = await import(
+  pathToFileURL(join(sibling, "src/features/aiChat/planWriteIntent.ts"))
+);
+const handoff = buildDecision(
+  {
+    question: "Proposed synthetic decision",
+    objective: "",
+    context: "",
+    assumptions: "",
+    risks: "",
+    recommendation: "",
+    success: "",
+    reviewDate: "",
+    weighted: false,
+    options: [],
+    criteria: [],
+    actions: [],
+    stances: {},
+    report: null,
+  },
+  "synthetic-workspace",
+  new Date().toISOString(),
+);
+assert.equal(isCommercialDecision(handoff), false);
+assert.equal(isCommercialDecision(proposedActionPlan(handoff)), false);
+assert.equal(
+  requestsPlanWrite("Draft and propose plan actions for review"),
+  false,
+);
+console.log(
+  "PASS frozen Memoire validator keeps the Atlas draft outside finalized decisions and Plan writes.",
 );
 const stack = process.env.ATLAS_DISPOSABLE_SUPABASE_DIR;
 const memo = stack

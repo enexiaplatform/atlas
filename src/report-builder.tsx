@@ -45,11 +45,15 @@ export function ReportBuilder({
   report,
   change,
   browse,
+  attached,
+  attachToDecision,
 }: {
   base: string;
   report: Report;
   change: (report: Report) => void;
   browse: (page: string) => void;
+  attached: boolean;
+  attachToDecision: () => void;
 }) {
   const [approved, setApproved] = useState(false);
   const [preview, setPreview] = useState<{
@@ -233,6 +237,20 @@ export function ReportBuilder({
           >
             Export Markdown
           </button>
+          <button
+            disabled={!report.title.trim() || validation.busy}
+            onClick={() => checked(attachToDecision)}
+          >
+            {attached
+              ? "Replace decision sources"
+              : "Use report in decision brief"}
+          </button>
+          {attached && (
+            <small>
+              Replacing the linked report resets evidence stances and action
+              references.
+            </small>
+          )}
           <button
             disabled={!snapshot || !approved || validation.busy}
             onClick={() => save("json")}

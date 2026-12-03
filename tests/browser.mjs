@@ -461,9 +461,228 @@ try {
     path: resolve(out, "market-mobile.png"),
     fullPage: true,
   });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const trade = await createMarket(
+    "Synthetic calibration case",
+    "Product Profile",
+    { Category: "Test instrumentation" },
+  );
+  let evidenceVersion = trade.version;
+  for (const [claim, kind, passage] of [
+    [
+      "Calibration scenario supports a small pilot",
+      "Fact",
+      "The fictional calibration scenario supports a small pilot.",
+    ],
+    [
+      "Calibration scenario has capacity uncertainty",
+      "Hypothesis",
+      "The fictional calibration scenario may have capacity constraints.",
+    ],
+  ]) {
+    const r = await page.request.post(
+      syntheticBase + "/assets/" + trade.id + "/evidence",
+      {
+        headers: {
+          "if-match": String(evidenceVersion),
+          "idempotency-key": crypto.randomUUID(),
+        },
+        data: { source: "Synthetic calibration notes", claim, kind, passage },
+      },
+    );
+    assert.equal(r.status(), 200, await r.text());
+    evidenceVersion = (await r.json()).version;
+  }
+
+  await button("Intelligence database").click();
+  await page
+    .getByRole("checkbox", {
+      name: "Compare Alternative slide scanner",
+      exact: true,
+    })
+    .check();
+  await page
+    .getByRole("checkbox", { name: "Compare Imaging instrument", exact: true })
+    .check();
+  await button("Add comparison to report").click();
+  await heading("Competitive intelligence report");
+  await button("Knowledge assistant").click();
+  await page.getByLabel("Search knowledge").fill("calibration scenario");
+  await button("Select all excerpts").click();
+  await button("Add evidence to report").click();
+  await button("Use report in decision brief").click();
+  await heading("Decision brief");
+  await page
+    .getByLabel("Decision question", { exact: true })
+    .fill("Should Aster begin a calibration pilot?");
+  await page
+    .getByLabel("Business context", { exact: true })
+    .fill("Synthetic instrument evaluation");
+  await button("Add option").click();
+  await button("Add option").click();
+  await page
+    .getByLabel("Option name 1", { exact: true })
+    .fill("Run a small pilot");
+  await page
+    .getByLabel("Option name 2", { exact: true })
+    .fill("Wait for more evidence");
+  await page
+    .getByLabel("Approach 1", { exact: true })
+    .fill("Limit evaluation to one fictional site");
+  await page
+    .getByLabel("Expected consequence 1", { exact: true })
+    .fill("Learn about repeatability");
+  await button("Add criterion").click();
+  await page
+    .getByLabel("Criterion 1", { exact: true })
+    .fill("Evidence confidence");
+  await page.getByRole("checkbox", { name: "Enable weighted scoring" }).check();
+  await page.getByLabel("Weight 1", { exact: true }).fill("120");
+  assert.equal(await button("Preview decision brief").isEnabled(), false);
+  await page.getByLabel("Weight 1", { exact: true }).fill("100");
+  await page
+    .getByText("Scoring incomplete. Totals are withheld.", { exact: true })
+    .waitFor();
+  await page.getByLabel("Score for criterion 1 option 1").selectOption("4");
+  await page.getByLabel("Score for criterion 1 option 2").selectOption("2");
+  const setStance = (claim, stance) =>
+    page
+      .locator(".decision-evidence")
+      .filter({
+        has: page.getByText(claim, { exact: true }),
+      })
+      .getByRole("combobox")
+      .selectOption(stance);
+  await setStance("Calibration scenario supports a small pilot", "supporting");
+  await setStance(
+    "Calibration scenario has capacity uncertainty",
+    "conflicting",
+  );
+  await page
+    .getByLabel("Analyst recommendation", { exact: true })
+    .fill("Propose a limited pilot after capacity review.");
+  await button("Add action").click();
+  await page
+    .getByLabel("Action title 1", { exact: true })
+    .fill("Review capacity");
+  await page
+    .getByLabel("Related option 1", { exact: true })
+    .selectOption({ label: "Run a small pilot" });
+  await page.getByText("Evidence for action 1", { exact: true }).click();
+  await page
+    .locator(".decision-ref")
+    .filter({ hasText: "Calibration scenario has capacity uncertainty" })
+    .getByRole("checkbox")
+    .check();
+  await button("Add action").click();
+  await page
+    .getByLabel("Action title 2", { exact: true })
+    .fill(" review capacity ");
+  assert.equal(await button("Preview decision brief").isEnabled(), false);
+  await button("Remove action 2").click();
+
+  await button("Preview decision brief").click();
+  await heading("Should Aster begin a calibration pilot?");
+  await page
+    .getByRole("table", { name: "Decision option comparison" })
+    .waitFor();
+  assert.equal(await button("Export decision JSON").isEnabled(), false);
+  await page
+    .getByRole("checkbox", {
+      name: "I am authorized to export this decision brief",
+    })
+    .check();
+  for (const [label, filename] of [
+    ["Export decision JSON", "atlas-decision-draft.json"],
+    ["Export decision Markdown", "atlas-decision-brief.md"],
+    ["Export proposed action plan", "atlas-proposed-action-plan.json"],
+  ]) {
+    const event = page.waitForEvent("download");
+    await button(label).click();
+    const file = await event;
+    assert.equal(file.suggestedFilename(), filename);
+    await file.saveAs(resolve(out, filename));
+    const text = await readFile(await file.path(), "utf8");
+    if (filename.endsWith(".md")) {
+      assert.match(text, /## Supporting and conflicting evidence/);
+      assert.match(text, /conflicting/);
+    } else {
+      const decision = JSON.parse(text);
+      assert.equal(decision.status, "proposed");
+      assert.equal(decision.actions[0].owner, null);
+      assert.equal(decision.actions[0].due, null);
+      assert.equal(
+        decision.actions[0].evidenceRefs[0],
+        decision.evidence.find((c) => c.assessment === "conflicting").ref,
+      );
+      assert.equal(Object.hasOwn(decision, "opportunityId"), false);
+      if (filename === "atlas-decision-draft.json") {
+        assert.equal(decision.report.marketSizing[0].assetId, aster.id);
+        assert.equal(decision.report.comparison.assetIds.length, 2);
+        assert.equal(decision.scoring.totals[0].score, 4);
+        assert.equal(decision.evidence[0].recordVersion, evidenceVersion);
+        assert.match(
+          decision.evidence.find((item) => item.assessment === "supporting")
+            .claim,
+          /supports a small pilot/,
+        );
+      }
+    }
+  }
+  await page
+    .locator(".decision-preview")
+    .screenshot({ path: resolve(out, "decision-desktop.png") });
+  await page.emulateMedia({ media: "print" });
+  assert.equal(
+    await page
+      .getByRole("heading", { name: "Review and export", exact: true })
+      .isVisible(),
+    false,
+  );
+  assert.equal(await page.locator(".decision-preview").isVisible(), true);
+  await page.pdf({ path: resolve(out, "decision-print.pdf") });
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page
+    .locator(".decision-preview")
+    .screenshot({ path: resolve(out, "decision-mobile.png") });
+  const stale = await page.request.post(
+    syntheticBase + "/assets/" + trade.id + "/review",
+    {
+      headers: {
+        "if-match": String(evidenceVersion),
+        "idempotency-key": crypto.randomUUID(),
+      },
+      data: { lifecycle_status: "Archived", verification_status: "Unverified" },
+    },
+  );
+  assert.equal(stale.status(), 200, await stale.text());
+  await button("Preview decision brief").click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "unavailable or archived" })
+    .waitFor();
+  assert.equal(await button("Export decision JSON").isEnabled(), false);
+  await button("Open navigation").click();
+  await page
+    .getByLabel("Active workspace")
+    .selectOption(pilot.unrelated.workspace);
+  await heading("Knowledge overview");
+  await button("Open navigation").click();
+  await button("Decision brief").click();
+  assert.equal(
+    await page.getByLabel("Decision question", { exact: true }).inputValue(),
+    "",
+  );
+  assert.equal(await button("Export decision JSON").isEnabled(), false);
   assert.deepEqual(issues, []);
   console.log(
-    "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy responsive navigation, market drill-down, and sourced market report export. Clean browser console.",
+    "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy responsive navigation, market drill-down, sourced market report export, and decision brief handoff. Clean browser console.",
   );
 } finally {
   await browser?.close();

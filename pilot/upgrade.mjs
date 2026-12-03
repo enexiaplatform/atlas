@@ -56,7 +56,17 @@ const packs = [
     "Market Intelligence",
     "Market Sizing",
     ["TAM / SAM / SOM"],
-    ["TAM", "SAM", "SOM", "Methodology", "As of", "Sources"],
+    [
+      "TAM",
+      "SAM",
+      "SOM",
+      "Currency",
+      "Unit",
+      "Methodology",
+      "Assumptions",
+      "As of",
+      "Sources",
+    ],
   ],
   [
     "Competitive Intelligence",

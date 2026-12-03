@@ -54,7 +54,17 @@ export const templates = {
     "Application",
     "Compatible consumables",
   ],
-  "Market Sizing": ["Methodology", "As of", "Sources", "TAM", "SAM", "SOM"],
+  "Market Sizing": [
+    "Methodology",
+    "Assumptions",
+    "As of",
+    "Sources",
+    "TAM",
+    "SAM",
+    "SOM",
+    "Currency",
+    "Unit",
+  ],
   "Customer / Institution Profile": [
     "Institution type",
     "Geography",

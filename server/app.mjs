@@ -272,6 +272,46 @@ export function application(
     { member: true },
   );
   route("get", "/overview", dashboard, { member: true });
+  route(
+    "get",
+    "/market-intelligence",
+    async (c) => {
+      const records = await rows(
+        c,
+        `with candidates as (
+      select id,title,asset_type,lifecycle_status,verification_status,version,structured_content
+      from knowledge_assets where workspace_id=scope()
+      and lifecycle_status not in ('Archived','Superseded') and asset_type=any($1)
+      order by title,id limit 1001
+    ), evidence_counts as (
+      select e.asset_id,count(*)::int as evidence_count
+      from evidence_records e join candidates a on a.id=e.asset_id
+      where e.workspace_id=scope() group by e.asset_id
+    )
+    select a.*,coalesce(e.evidence_count,0) as evidence_count from candidates a
+    left join evidence_counts e on e.asset_id=a.id order by a.title,a.id`,
+        [
+          [
+            "Market Landscape",
+            "Market Sizing",
+            "Customer / Institution Profile",
+            "Competitor Profile",
+            "Product Profile",
+            "Product Comparison",
+            "Pricing Intelligence",
+            "Go-To-Market Plan",
+          ],
+        ],
+      );
+      if (records.length > 1000)
+        fail(
+          422,
+          "Market dashboard supports up to 1,000 active records per workspace.",
+        );
+      return records;
+    },
+    { member: true },
+  );
   route("get", "/assets", (c, r) => search(c, r.query));
   route("post", "/assets", (c, r, x) => create(c, x.org, r.body, x.key), {
     write: true,

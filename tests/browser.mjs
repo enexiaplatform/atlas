@@ -331,9 +331,139 @@ try {
   assert.equal(await page.getByLabel("Report title").inputValue(), "");
   assert.equal(await button("Preview report").isEnabled(), false);
   assert.equal(await page.getByText("Synthetic scanner benchmark").count(), 0);
+  await button("Open navigation").click();
+  await button("Market intelligence").click();
+  await heading("Market intelligence");
+  await page
+    .getByText("No comparable sizing estimate matches these filters.", {
+      exact: false,
+    })
+    .waitFor();
+  assert.equal(await page.getByText("Synthetic Aster sizing").count(), 0);
+
+  const atlasOrigin = new URL(page.url()).origin;
+  const syntheticBase =
+    atlasOrigin + "/api/v1/workspaces/" + pilot.admin.workspace;
+  const createMarket = async (title, asset_type, structured_content) => {
+    const reply = await page.request.post(syntheticBase + "/assets", {
+      data: {
+        title,
+        asset_type,
+        domain: "Market Intelligence",
+        structured_content,
+      },
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    assert.equal(reply.status(), 200, await reply.text());
+    return reply.json();
+  };
+  const aster = await createMarket("Synthetic Aster sizing", "Market Sizing", {
+    TAM: "USD 1.2M",
+    SAM: "USD 420,000",
+    SOM: "USD 86,000",
+    Assumptions: "Fictional lab catchment stays constant",
+    Methodology: "Fictional cohort scenario from synthetic records.",
+    Sources: "Synthetic Aster study, Appendix A",
+    "As of": "2026-12-03",
+    Segment: "University labs",
+    Geography: "North",
+  });
+  await createMarket("Synthetic pending sizing", "Market Sizing", {
+    Segment: "University labs",
+    Geography: "North",
+  });
+  await createMarket("Synthetic North pricing", "Pricing Intelligence", {
+    "Confirmed price": "USD 800",
+    Currency: "USD",
+    Date: "2026-12-03",
+    Source: "Fictional quote",
+    Geography: "North",
+  });
+  await createMarket("Synthetic Aster lab", "Customer / Institution Profile", {
+    "Institution type": "University laboratory",
+    Geography: "North",
+    Segment: "University labs",
+  });
+  await createMarket("Synthetic Aster portfolio", "Competitor Profile", {
+    Portfolio: "Microscopy instruments",
+    Geography: "North",
+  });
+  await button("Open navigation").click();
+  await page.getByLabel("Active workspace").selectOption(pilot.admin.workspace);
+  await heading("Knowledge overview");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await button("Market intelligence").click();
+  await page.getByText("USD 1.2M", { exact: true }).waitFor();
+  await page.locator(".market-method summary").click();
+  await page
+    .getByText("Synthetic Aster study, Appendix A", { exact: false })
+    .waitFor();
+  await page.screenshot({
+    path: resolve(out, "market-desktop.png"),
+    fullPage: true,
+  });
+
+  await page.getByLabel("Geography", { exact: true }).selectOption("North");
+  await page
+    .getByLabel("Segment", { exact: true })
+    .selectOption("University labs");
+  assert.equal(await button("Synthetic North pricing").count(), 0);
+  await button("University laboratory 1").click();
+  await heading("Institution types / University laboratory");
+  await button("Synthetic Aster lab").click();
+  await heading("Synthetic Aster lab");
+
+  await button("Market intelligence").click();
+  await page
+    .getByLabel("Record type", { exact: true })
+    .selectOption("Market Sizing");
+  await button("1 sizing records with gaps").click();
+  await heading("Sizing records with gaps");
+  assert.equal(await button("Synthetic Aster sizing").count(), 0);
+  await button("Show all matching records").click();
+  await page
+    .getByRole("button", {
+      name: "Add Synthetic Aster sizing to report",
+      exact: true,
+    })
+    .click();
+  await heading("Competitive intelligence report");
+  await page
+    .getByLabel("Report title", { exact: true })
+    .fill("Sourced market snapshot");
+  await button("Preview report").click();
+  await heading("Sourced market snapshot");
+  await page
+    .locator(".report-preview")
+    .getByText("USD 420,000", { exact: false })
+    .waitFor();
+  await page
+    .getByRole("checkbox", { name: "I am authorized to share this snapshot" })
+    .check();
+  const marketExport = page.waitForEvent("download");
+  await button("Export report JSON").click();
+  const marketJson = JSON.parse(
+    await readFile(await (await marketExport).path(), "utf8"),
+  );
+  assert.equal(marketJson.marketSizing[0].assetId, aster.id);
+  assert.equal(marketJson.marketSizing[0].version, aster.version);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Open navigation").click();
+  await button("Market intelligence").click();
+  await page.getByText("USD 1.2M", { exact: true }).waitFor();
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.screenshot({
+    path: resolve(out, "market-mobile.png"),
+    fullPage: true,
+  });
   assert.deepEqual(issues, []);
   console.log(
-    "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy and responsive navigation. Clean browser console.",
+    "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy responsive navigation, market drill-down, and sourced market report export. Clean browser console.",
   );
 } finally {
   await browser?.close();

@@ -1,4 +1,5 @@
 import { comparisonModel } from "./comparison-model.mjs";
+import { sizingFor } from "./market-model.mjs";
 import { evidencePack } from "./evidence-model.mjs";
 
 /** @typedef {import("./data").Asset} Asset */
@@ -78,6 +79,10 @@ export function buildReport(report, workspaceId, checkedAt) {
       assetIds: comparison.map((a) => a.id),
       ...comparisonModel(comparison),
     },
+    marketSizing: records.flatMap((a) => {
+      const sizing = sizingFor(a);
+      return sizing ? [sizing] : [];
+    }),
     pricing: records.flatMap((a) =>
       Object.entries(a.structured_content)
         .filter(
@@ -164,10 +169,33 @@ export function reportMarkdown(report) {
   );
   const content = [
     "Analyst interpretation: " + text(report.summary),
-    "**Objective:** " +
-      text(report.objective) +
-      "\n\n**Scope:** " +
-      text(report.scope),
+    [
+      "**Objective:** " + text(report.objective),
+      "**Scope:** " + text(report.scope),
+      ...report.marketSizing.map(
+        (m) =>
+          "**Recorded sizing estimate:** " +
+          text(m.title) +
+          " \u00b7 " +
+          m.assetId +
+          " \u00b7 v" +
+          m.version +
+          " \u00b7 " +
+          text(m.verification) +
+          " \u00b7 " +
+          text(m.date) +
+          " \u00b7 " +
+          text(m.unit) +
+          "\n\n" +
+          m.values.map((v) => v.label + " " + text(v.input)).join(" \u00b7 ") +
+          "\n\nMethodology: " +
+          text(m.methodology) +
+          "\n\nAssumptions: " +
+          text(m.assumptions) +
+          "\n\nSources: " +
+          text(m.sources),
+      ),
+    ].join("\n\n"),
     recordReferences.join("\n"),
     matrix,
     report.pricing

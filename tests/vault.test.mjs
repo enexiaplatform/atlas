@@ -78,6 +78,58 @@ after(async () => {
   if (gateway && gateway !== db) await gateway.close();
   await db?.close();
 });
+test("market projection requires a human member and returns active scoped rows with evidence counts", async () => {
+  const aster = await db.tx((c) => provision(c, "Market Aster", "Reviewer"));
+  const birch = await db.tx((c) => provision(c, "Market Birch", "Reviewer"));
+  const item = {
+    asset_type: "Product Profile",
+    domain: "Market Intelligence",
+    title: "Scoped synthetic portfolio",
+  };
+  const own = await ok(aster, "/assets", post(item));
+  await ok(birch, "/assets", post({ ...item, title: "Other tenant marker" }));
+  await ok(
+    aster,
+    "/assets/" + own.id + "/evidence",
+    post(
+      {
+        source: "Synthetic notes",
+        claim: "Fictional profile",
+        passage: "Fictional portfolio coverage.",
+        kind: "Fact",
+      },
+      own.version,
+    ),
+  );
+  const inactive = await ok(
+    aster,
+    "/assets",
+    post({ ...item, title: "Archived marker" }),
+  );
+  await ok(
+    aster,
+    "/assets/" + inactive.id + "/review",
+    post(
+      { lifecycle_status: "Archived", verification_status: "Unverified" },
+      inactive.version,
+    ),
+  );
+  const listed = await ok(aster, "/market-intelligence");
+  assert.deepEqual(
+    listed.map((a) => [a.id, a.evidence_count]),
+    [[own.id, 1]],
+  );
+  assert.equal(Object.hasOwn(listed[0], "owner_id"), false);
+  assert.equal(
+    (await request(aster, "/market-intelligence", { ws: birch.workspace }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await request(pilot.consumer, "/market-intelligence")).status,
+    403,
+  );
+});
 test("health reports liveness and accepts only non-owner gateway for readiness", async () => {
   assert.equal((await fetch(url + "/api/health/live")).status, 200);
   assert.equal(

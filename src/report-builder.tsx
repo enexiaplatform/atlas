@@ -281,6 +281,18 @@ function ReportPreview({
     <>
       <p>Objective · {r.objective || "Not recorded"}</p>
       <p>Scope · {r.scope || "Not recorded"}</p>
+      {r.marketSizing.map((m) => (
+        <div key={m.assetId}>
+          <p>
+            <strong>Recorded sizing estimate: {m.title}</strong> (v{m.version},{" "}
+            {m.verification}, {m.date}, {m.unit})
+          </p>
+          <p>{m.values.map((v) => v.label + " " + v.input).join(" | ")}</p>
+          <p>Methodology: {m.methodology}</p>
+          <p>Assumptions: {m.assumptions}</p>
+          <p>Sources: {m.sources}</p>
+        </div>
+      ))}
     </>,
     sources.length ? <ul>{sources}</ul> : absent,
     r.comparison.rows.length ? (

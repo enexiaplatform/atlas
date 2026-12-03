@@ -36,6 +36,7 @@ import {
 } from "./data";
 import { Mark, Topography, AssetIcon, domainColor } from "./visual";
 import { WorkspaceControls } from "./admin";
+import { MarketDashboard } from "./market-dashboard";
 import { ReportBuilder, blankReport } from "./report-builder";
 import { addSnapshots, citationKey } from "./report-model.mjs";
 import { Library } from "./library";
@@ -51,6 +52,7 @@ const nav = [
   ["Research workspace", FileSearch],
   ["Strategy & GTM", Target],
   ["Knowledge assistant", Sparkles],
+  ["Market intelligence", Globe2],
   ["Report builder", FileCheck2],
   ["Administration", Settings2],
 ] as const;
@@ -239,6 +241,14 @@ function Shell({
   }
   const can = w.role === "editor" || w.role === "reviewer";
   const [report, setReport] = useState(blankReport);
+  function addReportRecords(items: Asset[], matrix = false) {
+    setReport((current) => ({
+      ...current,
+      assets: addSnapshots(current.assets, items, (a) => a.id),
+      comparison: matrix ? items : current.comparison,
+    }));
+    go("Report builder");
+  }
   return (
     <div className="shell">
       {mobile && (
@@ -277,7 +287,7 @@ function Shell({
         <nav>
           {nav.map(([name, Icon], i) => (
             <div key={name}>
-              {[0, 4, 8].includes(i) && (
+              {[0, 4, 9].includes(i) && (
                 <div className="navlabel">
                   {i === 0 ? "Workspace" : i === 4 ? "Intelligence" : "Manage"}
                 </div>
@@ -517,6 +527,12 @@ function Shell({
                 </section>
               </div>
             </>
+          ) : page === "Market intelligence" ? (
+            <MarketDashboard
+              base={base}
+              open={open}
+              addRecord={(asset) => addReportRecords([asset])}
+            />
           ) : page === "Report builder" ? (
             <ReportBuilder
               base={base}
@@ -549,14 +565,7 @@ function Shell({
                 open={open}
                 editor={can}
                 reload={() => R((n) => n + 1)}
-                addRecords={(items, matrix) => {
-                  setReport((current) => ({
-                    ...current,
-                    assets: addSnapshots(current.assets, items, (a) => a.id),
-                    comparison: matrix ? items : current.comparison,
-                  }));
-                  go("Report builder");
-                }}
+                addRecords={addReportRecords}
                 addEvidence={(items) => {
                   setReport((current) => ({
                     ...current,

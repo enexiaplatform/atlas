@@ -28,10 +28,10 @@ export async function verifySnapshots(items, load) {
     if (
       source?.status !== "fulfilled" ||
       source.value.id !== item.id ||
-      source.value.lifecycle_status === "Archived"
+      ["Archived", "Superseded"].includes(source.value.lifecycle_status)
     ) {
       throw Error(
-        "A selected source is unavailable or archived. Remove it before continuing.",
+        "A selected source is unavailable or archived, or has been superseded. Remove it before continuing.",
       );
     }
     const record = source.value;

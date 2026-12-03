@@ -80,3 +80,7 @@ jobs:
           path: |
             test-results/*.png
             test-results/report-print.pdf
+            test-results/decision-print.pdf
+            test-results/atlas-decision-brief.md
+            test-results/atlas-decision-draft.json
+            test-results/atlas-proposed-action-plan.json

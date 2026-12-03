@@ -36,6 +36,11 @@ import {
 } from "./data";
 import { Mark, Topography, AssetIcon, domainColor } from "./visual";
 import { WorkspaceControls } from "./admin";
+import {
+  DecisionBrief,
+  blankDecision,
+  linkDecisionReport,
+} from "./decision-brief";
 import { MarketDashboard } from "./market-dashboard";
 import { ReportBuilder, blankReport } from "./report-builder";
 import { addSnapshots, citationKey } from "./report-model.mjs";
@@ -54,6 +59,7 @@ const nav = [
   ["Knowledge assistant", Sparkles],
   ["Market intelligence", Globe2],
   ["Report builder", FileCheck2],
+  ["Decision brief", Target],
   ["Administration", Settings2],
 ] as const;
 function Login({ done }: { done: (m: Me) => void }) {
@@ -241,6 +247,7 @@ function Shell({
   }
   const can = w.role === "editor" || w.role === "reviewer";
   const [report, setReport] = useState(blankReport);
+  const [decision, setDecision] = useState(blankDecision);
   function addReportRecords(items: Asset[], matrix = false) {
     setReport((current) => ({
       ...current,
@@ -287,7 +294,7 @@ function Shell({
         <nav>
           {nav.map(([name, Icon], i) => (
             <div key={name}>
-              {[0, 4, 9].includes(i) && (
+              {[0, 4, 10].includes(i) && (
                 <div className="navlabel">
                   {i === 0 ? "Workspace" : i === 4 ? "Intelligence" : "Manage"}
                 </div>
@@ -533,12 +540,24 @@ function Shell({
               open={open}
               addRecord={(asset) => addReportRecords([asset])}
             />
+          ) : page === "Decision brief" ? (
+            <DecisionBrief
+              base={base}
+              draft={decision}
+              change={setDecision}
+              browse={() => go("Report builder")}
+            />
           ) : page === "Report builder" ? (
             <ReportBuilder
               base={base}
               report={report}
               change={setReport}
               browse={go}
+              attached={!!decision.report}
+              attachToDecision={() => {
+                setDecision((current) => linkDecisionReport(current, report));
+                go("Decision brief");
+              }}
             />
           ) : page === "Administration" ? (
             <Admin

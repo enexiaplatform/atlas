@@ -1,3 +1,4 @@
+import { clearTransaction, mountSso, sessionOrganization } from "./enexia-sso.mjs";
 import { ingressAddress } from "./ingress.mjs";
 import { runtimeReady } from "./staging.mjs";
 import express from "express";
@@ -15,6 +16,7 @@ export function application(
   {
     previewUser = null,
     verifyIdentity = null,
+    sso = null,
     textOnly = false,
     trustedPeer = null,
   } = {},
@@ -59,49 +61,53 @@ export function application(
     express.json({ limit: "6mb" }),
   );
   const sessionId = (req) =>
-    /^atlas_session=([A-Za-z0-9_-]{43})$/.exec(
+    /^atlas_session=([A-Za-z0-9_-]{43}|e1\.[A-Za-z0-9_-]{43}\.[a-f0-9]{64})$/.exec(
       (req.headers.cookie || "")
         .split(/;\s*/)
         .find((x) => x.startsWith("atlas_session=")) || "",
     )?.[1];
-  async function auth(c, req) {
-    const bearer = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+  async function auth(c, req, cookieOnly = false) {
+    const bearer = !cookieOnly && req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
     const token = bearer || sessionId(req);
     if (!token) fail(401, "Sign in to Atlas");
     const table = bearer ? "credentials" : "sessions";
     const p = await first(
       c,
-      "select p.id,p.name,p.kind from " +
+      "select p.id,p.name,p.kind,p.subject from " +
         table +
         " k join principals p on p.id=k.principal_id where digest=$1 and expires_at>now()",
       [digest(token)],
     );
     if (!p) fail(401, "Session or access key expired");
-    return p;
+    const { id, name, kind } = p;
+    // An SSO cookie can never become an unrestricted session on rollback.
+    if (!bearer && token.startsWith("e1.")) {
+      const organization = await sessionOrganization(c, sso, token, p);
+      return { id, name, kind, organization };
+    }
+    if (sso && !(bearer && kind === "consumer")) fail(401, "Use Enexia sign-in");
+    return { id, name, kind };
   }
   const previewAllowed = (req) =>
     previewUser &&
     ["localhost", "127.0.0.1"].includes(req.hostname) &&
     ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
   app.get("/api/config", async (req, res) => {
-    const token = sessionId(req);
-    const signedIn = token
-      ? !!(await db.tx((c) =>
-          first(
-            c,
-            "select 1 from sessions where digest=$1 and expires_at>now()",
-            [digest(token)],
-          ),
-        ))
+    const signedIn = sessionId(req)
+      ? await db.tx((c) => auth(c, req, true)).then(() => true).catch((error) => {
+          if (error.status === 401) return false;
+          throw error;
+        })
       : false;
     res.json({
-      pilot: !!previewAllowed(req),
-      supabase: !!verifyIdentity,
+      pilot: !sso && !!previewAllowed(req),
+      supabase: !sso && !!verifyIdentity,
+      ...(sso ? { enexiaOrganizations: sso.list() } : {}),
       signedIn,
       modelConfigured: !!knowledgeProviders().languageModel,
     });
   });
-  app.post("/api/session", async (req, res) => {
+  async function throttle(req, res) {
     const permit = await db.tx((c) =>
       first(c, "select allow_login($1) as allowed", [
         digest(clientAddress(req)),
@@ -111,6 +117,11 @@ export function application(
       res.set("Retry-After", "60");
       fail(429, "Too many sign-in attempts. Try again in one minute.");
     }
+  }
+  if (sso) mountSso(app, db, sso, throttle, sessionId);
+  app.post("/api/session", async (req, res) => {
+    if (sso) fail(403, "Use Enexia sign-in");
+    await throttle(req, res);
     const session = opaque();
     await db.tx(async (c) => {
       let p,
@@ -158,6 +169,7 @@ export function application(
         digest(sessionId(req) || ""),
       ]),
     );
+    if (sso) clearTransaction(res);
     res.clearCookie("atlas_session", { path: "/api" }).json({ ok: true });
   });
   app.get("/api/me", async (req, res) =>
@@ -168,8 +180,8 @@ export function application(
           ...p,
           workspaces: await rows(
             c,
-            "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 order by w.name",
-            [p.id],
+            "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 and ($2::uuid is null or (w.organization_id=$2 and m.role <> 'consumer')) order by w.name",
+            [p.id, p.organization ? sso.localId(p.organization.id) : null],
           ),
         };
       }),
@@ -195,6 +207,8 @@ export function application(
             "select organization_id from atlas.workspace_context()",
           )
         ).organization_id;
+        if (p.organization && (sso.localId(p.organization.id) !== org || role === "consumer"))
+          fail(404, "Workspace unavailable");
         let key, hash;
         if (write) {
           key = z.uuid().parse(req.headers["idempotency-key"]);

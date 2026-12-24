@@ -1,5 +1,5 @@
 /** Enexia shell v1. No dependency on a host router, storage, auth SDK or database. */
-export const version = '1.0.0';
+export const version = '2.0.0';
 
 export const apps = {
   memoire: { name: 'Memoire', purpose: 'Sales and follow-up', available: true },

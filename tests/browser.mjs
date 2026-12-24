@@ -48,6 +48,7 @@ try {
     page.getByRole("button", { name, exact });
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
+  assert.equal(await button("Continue with Enexia").count(), 0);
   await button("Open synthetic Servicebio pilot").click();
   await heading("Knowledge overview");
   await checkSwitcher(page, "Atlas");
@@ -683,6 +684,29 @@ try {
     "",
   );
   assert.equal(await button("Export decision JSON").isEnabled(), false);
+  // Verify the opt-in form in a clean mobile context without contacting a provider.
+  const login = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await login.route("**/api/config", (r) => r.fulfill({ json: {
+    signedIn: false, pilot: false, supabase: false,
+    enexiaOrganizations: [
+      { id: pilot.admin.org, name: "Example team" },
+      { id: pilot.unrelated.org, name: "Second team" },
+    ],
+  } }));
+  await login.route("**/api/enexia/start", (r) => r.fulfill({
+    status: 200, contentType: "text/plain", body: "Synthetic redirect",
+  }));
+  await login.goto(atlasOrigin + "/?enexia=denied");
+  await login.getByRole("alert").filter({ hasText: "Sign-in was not completed" }).waitFor();
+  await login.getByLabel("Organization", { exact: true }).selectOption(pilot.unrelated.org);
+  assert.equal(await login.locator('input[type="password"]').count(), 0);
+  const [request] = await Promise.all([
+    login.waitForRequest("**/api/enexia/start"),
+    login.getByRole("button", { name: "Continue with Enexia" }).click(),
+  ]);
+  assert.equal(request.method(), "POST");
+  assert.deepEqual([...new URLSearchParams(request.postData())], [["organizationId", pilot.unrelated.org]]);
+  await login.close();
   assert.deepEqual(issues, []);
   console.log(
     "PASS desktop and mobile E2E: authentication, create, edit, evidence, upload, preview, history, search, saved view, graph traversal, taxonomy responsive navigation, market drill-down, sourced market report export, and decision brief handoff. Clean browser console.",

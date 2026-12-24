@@ -1,4 +1,4 @@
-# Enexia shared shell v1
+# Enexia v2 · shared shell and organization sign-in
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,14 @@ checks, domain model and deployment. Shared components see only a display
 label, session mode, current app and allowed destinations. Do not put IDs,
 customer content, credentials or role decisions in launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Identity in staging
+
+[Identity setup and verification](enexia/README.md) covers the two host adapters,
+the directory format and the tests. The shared server module lives outside the
+browser bundle. Its app allowlist must match the active registry in
+src/enexia/platform.ts. The lock now includes identity, the protocol fixture
+and its tests. Each host retains its own session and authorization logic.
 
 ## Run the local pair
 

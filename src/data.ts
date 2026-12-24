@@ -35,7 +35,11 @@ export type Workspace = {
   role: string;
   organization_id: string;
 };
-export type Me = { name: string; workspaces: Workspace[] };
+export type Me = {
+  name: string;
+  organization?: { id: string; name: string };
+  workspaces: Workspace[];
+};
 export type Summary = {
   metrics: {
     total: number;

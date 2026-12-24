@@ -1,11 +1,14 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "files": {
-    "src/enexia/platform.ts": "f8f10c8483877728794121dc3ddc4ea185d1ae2bb0d2c3f66b51189bad829763",
+    "src/enexia/platform.ts": "cebaf0a878869cdbb8741e1251d02fc0933ba7037b876a8301573013eb204517",
     "src/enexia/AppSwitcher.tsx": "49a87ba74c1a149e2bd6363573271df534b09214bba748e7e9738732e47f9971",
     "src/enexia/switcher.css": "8ff8612a0952ee9115caea270b1e1a4a2339741054a5a807173cdadb8696bfc5",
-    "scripts/enexia-contract.mjs": "68697e5e639cec71d15f0bf4747df56712009318ba515832060f1b4ca215dc84",
-    "scripts/enexia-release.mjs": "098fd3da57ef5ab70f25512d4bce2c97a67415868ae8508e197c6d5ec038173f",
-    "scripts/enexia-browser.mjs": "a8cc5ab7d74c58fc3bed36240c85d90fe1bf0213585036144dacf355c1fbc477"
+    "scripts/enexia-contract.mjs": "b292890afb6d10373765f76be8c0d0053e6dccc98661636c3b2a89f7921ee9a6",
+    "scripts/enexia-release.mjs": "a7d294615b435c4eefa22fff05644bbcf2e88cfbda231555cfded5e8ecaff1bf",
+    "scripts/enexia-browser.mjs": "a8cc5ab7d74c58fc3bed36240c85d90fe1bf0213585036144dacf355c1fbc477",
+    "enexia/identity.mjs": "424f63d2b86b315088bd92c8233dce10cdb0910b785482ac2540cfb2d07f6395",
+    "scripts/enexia-idp-fixture.mjs": "f963e5b1928ba059e71885f4f85e366ffe5b38d1173d99d2326a3adea40c11f5",
+    "scripts/enexia-identity-tests.mjs": "db1db998ca4dee253d2c16f174d8d0414bebf547e4dd38abec89892303699134"
   }
 }

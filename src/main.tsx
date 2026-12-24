@@ -65,8 +65,14 @@ const nav = [
   ["Administration", Settings2],
 ] as const;
 function Login({ done }: { done: (m: Me) => void }) {
-  const [cfg, C] = useState({ pilot: false, supabase: false }),
-    [error, E] = useState(""),
+  const [cfg, C] = useState<{
+    pilot: boolean;
+    supabase: boolean;
+    enexiaOrganizations?: { id: string; name: string }[];
+  } | null>(null),
+    [error, E] = useState(() => new URLSearchParams(location.search).get("enexia") === "denied"
+      ? "Sign-in was not completed. Check your organization or contact its administrator."
+      : ""),
     [busy, B] = useState(false);
   useEffect(() => {
     api<typeof cfg>("/api/config")
@@ -93,39 +99,56 @@ function Login({ done }: { done: (m: Me) => void }) {
         <Topography />
         <div className="loginbody">
           <h1>Open your workspace</h1>
-          {cfg.pilot && (
-            <>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => sign({ pilot: true })}
-              >
-                Open synthetic Servicebio pilot <ArrowRight size={16} />
+          {cfg?.enexiaOrganizations ? (
+            <form method="post" action="/api/enexia/start">
+              <Field label="Organization">
+                <select name="organizationId" aria-label="Organization" required>
+                  {cfg.enexiaOrganizations.map((org) => (
+                    <option key={org.id} value={org.id}>{org.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <button type="submit" className="primary" disabled={!cfg.enexiaOrganizations.length}>
+                Continue with Enexia <ArrowRight size={16} />
               </button>
-              <hr />
+            </form>
+          ) : cfg && (
+            <>
+              {cfg.pilot && (
+                <>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => sign({ pilot: true })}
+                  >
+                    Open synthetic Servicebio pilot <ArrowRight size={16} />
+                  </button>
+                  <hr />
+                </>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  sign({
+                    [f.get("identity") === "issuer" ? "identityToken" : "key"]:
+                      f.get("key"),
+                  });
+                }}
+              >
+                {cfg.supabase && (
+                  <select name="identity">
+                    <option value="key">Atlas access key</option>
+                    <option value="issuer">Supabase session token</option>
+                  </select>
+                )}
+                <Field label="Workspace access credential">
+                  <input name="key" required type="password" autoComplete="off" />
+                </Field>
+                <button disabled={busy}>Sign in</button>
+              </form>
             </>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              sign({
-                [f.get("identity") === "issuer" ? "identityToken" : "key"]:
-                  f.get("key"),
-              });
-            }}
-          >
-            {cfg.supabase && (
-              <select name="identity">
-                <option value="key">Atlas access key</option>
-                <option value="issuer">Supabase session token</option>
-              </select>
-            )}
-            <Field label="Workspace access credential">
-              <input name="key" required type="password" autoComplete="off" />
-            </Field>
-            <button disabled={busy}>Sign in</button>
-          </form>
           {error && <p role="alert">{error}</p>}
         </div>
       </div>
@@ -163,6 +186,7 @@ function App() {
       refresh={() => api<Me>("/api/me").then(M)}
       logout={async () => {
         await api("/api/session", "DELETE");
+        history.replaceState(null, "", location.pathname);
         W("");
         M(null);
       }}
@@ -322,7 +346,7 @@ function Shell({
           </div>
           <span>
             {me.name}
-            <small>{w.role}</small>
+            <small>{me.organization && <>{me.organization.name} · </>}{w.role}</small>
           </span>
           <button title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut size={16} />

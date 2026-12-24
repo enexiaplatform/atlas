@@ -1,3 +1,6 @@
+import './enexia-identity-tests.mjs';
+import { fixture } from './enexia-idp-fixture.mjs';
+import { createIdentity } from '../enexia/identity.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apps, destination, directory, version } from '../src/enexia/platform.ts';
@@ -45,5 +48,17 @@ test('a local pairing cannot activate on a public site, wrong port or normal bui
   }
   for (const build of ['development', 'production', '', 'test']) {
     assert.ok(directory(host, build, m).every(row => !row.href));
+  }
+});
+
+test('only registered, integrated products can initialize identity', () => {
+  const idp = fixture();
+  for (const [app, def] of Object.entries(apps)) {
+    const initialize = () => createIdentity({
+      ...idp, app, origin: 'https://' + app + '.example.test', callbackPath: '/callback',
+      organizations: [{ ...idp.org, apps: [app] }],
+    });
+    if (def.available) assert.doesNotThrow(initialize);
+    else assert.throws(initialize);
   }
 });

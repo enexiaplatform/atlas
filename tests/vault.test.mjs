@@ -1,3 +1,4 @@
+import { verifyAtlasSso } from "./enexia-atlas.mjs";
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -723,6 +724,10 @@ test("DOCX and XLSX passages, quota rollback and scoped citations", async () => 
     );
   }
 });
+test("Enexia SSO scopes a verified Atlas member to one organization and honors revocation", async () => {
+  await verifyAtlasSso(db, gateway, url, pilot);
+});
+
 test("import preview validates rows without mutation and login throttling persists", async () => {
   const csv = "title,asset_type,domain\nPreviewFixture,Broken,Market";
   const preview = await ok(

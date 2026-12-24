@@ -1,3 +1,4 @@
+import { atlasIdentity } from "../server/enexia-sso.mjs";
 import { openDb } from "../server/db.mjs";
 import { application } from "../server/app.mjs";
 import { supabaseVerifier } from "../server/identity.mjs";
@@ -18,6 +19,7 @@ async function initialize(env) {
       throw Error("Unexpected staging role or schema");
     return application(db, {
       verifyIdentity,
+      sso: atlasIdentity(env),
       textOnly: true,
       trustedPeer: env.ATLAS_TRUSTED_PROXY_IP,
     });

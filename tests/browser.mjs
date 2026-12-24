@@ -31,10 +31,11 @@ try {
       process.env.ATLAS_CHROME ||
       (existsSync(installed) ? installed : undefined),
   });
-  const page = await browser.newPage({
-      viewport: { width: 1440, height: 960 },
-    }),
-    issues = [];
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  });
+  const page = await context.newPage();
+  const issues = [];
   page.on("pageerror", (e) => issues.push(e.message));
   page.on("console", (msg) => {
     if (["error", "warning"].includes(msg.type()))
@@ -698,7 +699,8 @@ try {
     title: "Reference fixture", domain: "Market Intelligence",
     asset_type: "Research Report", classification: "Shareable",
   });
-  const pinPage = await page.context().newPage();
+  const pinPage = await context.newPage();
+  pinPage.on("pageerror", (error) => issues.push(error.message));
   await pinPage.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (value) => { window.copiedPin = value; } },

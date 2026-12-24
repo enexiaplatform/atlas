@@ -1,3 +1,4 @@
+import { verifyAtlasExchange } from "./exchange-atlas.mjs";
 import { verifyAtlasSso } from "./enexia-atlas.mjs";
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -724,6 +725,10 @@ test("DOCX and XLSX passages, quota rollback and scoped citations", async () => 
     );
   }
 });
+test("Atlas releases one authorized version and only its first invalidation", async () => {
+  await verifyAtlasExchange(db, gateway, url);
+});
+
 test("Enexia SSO scopes a verified Atlas member to one organization and honors revocation", async () => {
   await verifyAtlasSso(db, gateway, url, pilot);
 });

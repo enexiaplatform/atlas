@@ -1,0 +1,118 @@
+import express from "express";
+import { createExchange } from "../enexia/exchange.mjs";
+import { fail, first, scoped } from "./db.mjs";
+
+export function atlasExchange(env) {
+  if (!env.ENEXIA_EXCHANGE_ENABLED || env.ENEXIA_EXCHANGE_ENABLED === "false") return null;
+  if (env.ENEXIA_EXCHANGE_ENABLED !== "true" ||
+      env.ATLAS_ENVIRONMENT !== "staging" || env.ENEXIA_SSO_ENABLED !== "true")
+    throw Error("Atlas exchange requires staging SSO");
+  return createExchange({
+    app: "atlas", ssoSecret: env.ENEXIA_SSO_SECRET,
+    routes: JSON.parse(env.ENEXIA_EXCHANGE_ROUTES),
+    origin: env.ENEXIA_APP_ORIGIN,
+    issuer: env.ATLAS_SUPABASE_URL,
+    organizations: JSON.parse(env.ENEXIA_ORGANIZATIONS),
+  });
+}
+
+function unavailable() {
+  fail(404, "Reference unavailable");
+}
+
+async function authorize(c, auth, req, sso, verified) {
+  const { request, consumerId, subject, localOrganizationId } = verified;
+  const service = await auth(c, req);
+  if (service.kind !== "consumer" || service.id !== consumerId ||
+      sso.localId(request.organizationId) !== localOrganizationId) unavailable();
+
+  // Resolve both live grants. Neither a service credential alone nor an arbitrary
+  // actor ID from the caller may select the human workspace scope.
+  const member = await first(c, `
+    select person.id
+    from principals person
+    join memberships human on human.principal_id = person.id
+    join workspaces w on w.id = human.workspace_id
+    join memberships service on service.workspace_id = w.id
+    where person.subject = $1 and person.kind = 'person'
+      and w.id = $2 and w.organization_id = $3
+      and human.role in ('viewer','editor','reviewer')
+      and service.principal_id = $4 and service.role = 'consumer'`,
+    [subject, request.workspaceId, localOrganizationId, service.id]);
+  if (!member) unavailable();
+  const role = await scoped(c, member.id, request.workspaceId);
+  if (role === "consumer") unavailable();
+}
+
+async function resolve(c, { assetId, version }) {
+  const data = await first(c, `
+    select a.title, a.domain, a.asset_type as "assetType",
+      to_char(a.next_review_at, 'YYYY-MM-DD') as "reviewDate",
+      (select count(*)::int from evidence_records e
+       where e.workspace_id = a.workspace_id and e.asset_id = a.id) as "evidenceCount"
+    from knowledge_assets a
+    where a.workspace_id = scope() and a.id = $1 and a.version = $2
+      and a.lifecycle_status = 'Published' and a.classification = 'Shareable'
+      and a.verification_status = 'Verified'
+      and (a.next_review_at is null or a.next_review_at >= current_date)`,
+    [assetId, version]);
+  if (!data || !data.evidenceCount) unavailable();
+  return data;
+}
+
+async function events(c, { assetId, version, after }) {
+  // The consumer's ordinary feed hides withdrawals. Use the human member's
+  // scoped outbox but disclose only the first invalidation of a past release.
+  // Apply "after" outside the LIMIT so later private edits stay invisible.
+  const pin = await first(c, `
+    select 1 from knowledge_asset_versions v
+    where v.workspace_id = scope() and v.asset_id = $1 and v.version = $2
+      and v.snapshot->>'lifecycle_status' = 'Published'
+      and v.snapshot->>'classification' = 'Shareable'
+      and v.snapshot->>'verification_status' = 'Verified'
+      and jsonb_array_length(v.snapshot->'evidence') > 0
+      and (v.snapshot->>'next_review_at' is null or
+           left(v.snapshot->>'next_review_at', 10)::date >= v.created_at::date)`,
+    [assetId, version]);
+  if (!pin) unavailable();
+  const event = await first(c, `
+    select event_id as id, seq::text as seq, asset_version as version,
+           to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt"
+    from (
+      select event_id, seq, asset_version, occurred_at
+      from integration_events
+      where workspace_id = scope() and asset_id = $1 and asset_version > $2
+      order by seq limit 1
+    ) invalidation where seq > $3::bigint`, [assetId, version, after]);
+  return { events: event ? [event] : [], next: event?.seq ?? after };
+}
+
+export function mountExchange(app, db, auth, sso, exchange) {
+  if (!sso) throw Error("Atlas exchange requires SSO");
+  const host = new URL(sso.origin).host;
+  app.use("/api/enexia/v1", express.json({ limit: "8kb", inflate: false }),
+    (error, _req, res, _next) => {
+      res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid exchange request" });
+    });
+  for (const [operation, read] of Object.entries({ resolve, events })) {
+    app.post("/api/enexia/v1/" + operation, async (req, res) => {
+      if (req.headers.host !== host || req.headers.origin !== undefined ||
+          req.headers.cookie !== undefined || req.headers["sec-fetch-site"] !== undefined ||
+          !/^Bearer [A-Za-z0-9_-]{43}$/.test(req.headers.authorization || "") ||
+          !req.is("application/json") || Object.keys(req.query).length)
+        fail(403, "Invalid exchange request");
+      let verified;
+      try {
+        if (Buffer.byteLength(JSON.stringify(req.body)) > 8192) throw Error();
+        verified = exchange.verify(operation, req.body, req.headers);
+      } catch {
+        fail(403, "Invalid exchange request");
+      }
+      const data = await db.tx(async (c) => {
+        await authorize(c, auth, req, sso, verified);
+        return read(c, verified.request.payload);
+      });
+      res.json(exchange.respond(verified.request, data));
+    });
+  }
+}

@@ -31,10 +31,11 @@ try {
       process.env.ATLAS_CHROME ||
       (existsSync(installed) ? installed : undefined),
   });
-  const page = await browser.newPage({
-      viewport: { width: 1440, height: 960 },
-    }),
-    issues = [];
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  });
+  const page = await context.newPage();
+  const issues = [];
   page.on("pageerror", (e) => issues.push(e.message));
   page.on("console", (msg) => {
     if (["error", "warning"].includes(msg.type()))
@@ -684,6 +685,50 @@ try {
     "",
   );
   assert.equal(await button("Export decision JSON").isEnabled(), false);
+  // The clipboard receives an opaque version pin, never the evidence text.
+  const makeRevision = async (path, data, version) => {
+    const result = await page.request.post(syntheticBase + "/assets" + path, {
+      headers: { "Idempotency-Key": crypto.randomUUID(),
+        ...(version ? { "If-Match": String(version) } : {}) },
+      data,
+    });
+    assert.equal(result.status(), 200, await result.text());
+    return result.json();
+  };
+  const item = await makeRevision("", {
+    title: "Reference fixture", domain: "Market Intelligence",
+    asset_type: "Research Report", classification: "Shareable",
+  });
+  const pinPage = await context.newPage();
+  pinPage.on("pageerror", (error) => issues.push(error.message));
+  await pinPage.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (value) => { window.copiedPin = value; } },
+      configurable: true,
+    });
+  });
+  await pinPage.goto(atlasOrigin + "/#" + pilot.admin.workspace + "/" + item.id);
+  await pinPage.getByRole("heading", { name: item.title }).first().waitFor();
+  const copy = pinPage.getByRole("button", { name: "Copy reference" });
+  assert.equal(await copy.count(), 0);
+  const evidencePin = await makeRevision("/" + item.id + "/evidence", {
+    source: "Pilot", claim: "Synthetic", kind: "Fact", passage: "Internal evidence",
+  }, item.version);
+  const inReview = await makeRevision("/" + item.id + "/review", {
+    lifecycle_status: "In Review", verification_status: "Unverified",
+  }, evidencePin.version);
+  const release = await makeRevision("/" + item.id + "/review", {
+    lifecycle_status: "Published", verification_status: "Verified",
+  }, inReview.version);
+  await pinPage.reload();
+  await copy.click();
+  const pin = ["atlas", pilot.admin.workspace, item.id, release.version].join(":");
+  assert.equal(await pinPage.evaluate(() => window.copiedPin), pin);
+  await pinPage.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await copy.click();
+  assert.equal(await pinPage.getByLabel("Atlas reference").inputValue(), pin);
+  await pinPage.close();
+
   // Verify the opt-in form in a clean mobile context without contacting a provider.
   const login = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await login.route("**/api/config", (r) => r.fulfill({ json: {

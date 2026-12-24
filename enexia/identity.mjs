@@ -18,7 +18,7 @@ function httpsOrigin(value) {
   return u.origin;
 }
 
-function directory(app, entries) {
+export function directory(app, entries) {
   required(supported.has(app) && Array.isArray(entries) && entries.length > 0);
   const providers = new Set();
   const known = new Set();
@@ -94,7 +94,28 @@ export function createIdentity({
     return response.json();
   }
 
+  async function authenticate(accessToken) {
+    required(typeof accessToken === 'string' && accessToken.length <= 16384
+      && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(accessToken));
+    // Recheck the exact token against the configured issuer on every protected operation.
+    const user = await request('user', undefined, accessToken);
+    required(isId(user.id) && !user.is_anonymous);
+    const claims = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8'));
+    required(claims.iss === base + '/auth/v1' && claims.sub === user.id
+      && claims.aud === 'authenticated' && claims.role === 'authenticated'
+      && Number.isSafeInteger(claims.exp) && claims.exp > now());
+    const saml = Array.isArray(claims.amr) && claims.amr.filter(a => a?.method === 'sso/saml');
+    required(saml && saml.length === 1);
+    const org = Array.from(allowed.values()).find(entry => entry.providerId === saml[0].provider);
+    required(org);
+    return Object.freeze({
+      subject: base + '#' + user.id, userId: user.id, organizationId: org.id,
+      localOrganizationId: org.localId, providerId: org.providerId, expiresAt: claims.exp, accessToken,
+    });
+  }
+
   return Object.freeze({
+    authenticate,
     origin: host,
     list: () => Array.from(allowed.values(), ({ id, name }) => ({ id, name })),
     localId: id => allowed.get(id)?.localId,
@@ -122,23 +143,10 @@ export function createIdentity({
         && tx.issued <= now() && now() - tx.issued < ttl);
       const tokens = await request('token?grant_type=pkce', { auth_code: code, code_verifier: tx.verifier });
       const { access_token: accessToken, refresh_token: refreshToken } = tokens;
-      required(typeof accessToken === 'string' && accessToken.length <= 16384
-        && typeof refreshToken === 'string' && refreshToken.length > 0);
-      // Authenticate this exact token against its configured project before reading any claims.
-      const user = await request('user', undefined, accessToken);
-      required(isId(user.id) && user.id === tokens.user?.id && !user.is_anonymous);
-      const parts = accessToken.split('.');
-      required(parts.length === 3);
-      const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-      required(claims.iss === base + '/auth/v1' && claims.sub === user.id
-        && claims.aud === 'authenticated' && claims.role === 'authenticated'
-        && Number.isSafeInteger(claims.exp) && claims.exp > now());
-      const saml = Array.isArray(claims.amr) && claims.amr.filter(a => a?.method === 'sso/saml');
-      required(saml && saml.length === 1 && saml[0].provider === org.providerId);
-      return Object.freeze({
-        subject: base + '#' + user.id, userId: user.id, organizationId: org.id, localOrganizationId: org.localId,
-        expiresAt: claims.exp, accessToken, refreshToken,
-      });
+      required(typeof refreshToken === 'string' && refreshToken.length > 0);
+      const session = await authenticate(accessToken);
+      required(session.userId === tokens.user?.id && session.organizationId === org.id);
+      return Object.freeze({ ...session, refreshToken });
     },
   });
 }

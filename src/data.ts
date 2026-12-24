@@ -17,6 +17,7 @@ export type Asset = {
   reviewed_at: string | null;
 };
 export type Detail = Asset & {
+  workspace_id: string;
   links: { id: string; title: string; relation: string; outgoing: boolean }[];
   evidence: {
     id: string;

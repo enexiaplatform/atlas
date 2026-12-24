@@ -4,6 +4,8 @@
   "type": "module",
   "version": "0.1.0",
   "scripts": {
+    "enexia:local": "vite build --mode enexia-local && node server/start.mjs",
+    "enexia:check": "node scripts/enexia-release.mjs",
     "dev": "node server/start.mjs",
     "start": "node server/start.mjs",
     "build": "tsc --noEmit && vite build",

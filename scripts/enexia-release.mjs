@@ -1,0 +1,34 @@
+// Run from a checkout root. Never download code or overwrite a consumer automatically.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { version } from '../src/enexia/platform.ts';
+
+const paths = ['src/enexia/platform.ts', 'src/enexia/AppSwitcher.tsx', 'src/enexia/switcher.css',
+  'scripts/enexia-contract.mjs', 'scripts/enexia-release.mjs', 'scripts/enexia-browser.mjs'];
+function fingerprint(root) {
+  const files = Object.fromEntries(paths.map(path => {
+    const source = readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n', '\n');
+    return [path, createHash('sha256').update(source).digest('hex')];
+  }));
+  return { version, files };
+}
+export function checkRelease(root) {
+  const pinned = JSON.parse(readFileSync(new URL('enexia.lock.json', root), 'utf8'));
+  assert.deepEqual(fingerprint(root), pinned, 'Enexia release mismatch');
+  return pinned;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const here = new URL('../', import.meta.url);
+  const peer = process.argv[2];
+  if (peer === '--print-lock') {
+    console.log(JSON.stringify(fingerprint(here), null, 2));
+  } else {
+    const pinned = checkRelease(here);
+    if (peer) assert.deepEqual(checkRelease(pathToFileURL(resolve(peer) + '/')), pinned, 'Different Enexia releases');
+    console.log('Verified Enexia ' + version + (peer ? ' in both checkouts' : ''));
+  }
+}

@@ -1,3 +1,4 @@
+import { checkSwitcher } from "../scripts/enexia-browser.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -49,6 +50,7 @@ try {
     page.getByRole("heading", { name, exact: true }).waitFor();
   await button("Open synthetic Servicebio pilot").click();
   await heading("Knowledge overview");
+  await checkSwitcher(page, "Atlas");
   await button("Knowledge assets 16").waitFor();
   const out = process.env.ATLAS_SCREENSHOTS || "test-results";
   await mkdir(out, { recursive: true });
@@ -268,6 +270,7 @@ try {
   );
   await page.screenshot({ path: resolve(out, "overview-mobile.png") });
   await button("Open navigation").click();
+  await checkSwitcher(page, "Atlas");
   await button("Research workspace").click();
   await heading("Research workspace");
   assert(

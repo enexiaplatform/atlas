@@ -8,7 +8,8 @@ import { version } from '../src/enexia/platform.ts';
 
 const paths = ['src/enexia/platform.ts', 'src/enexia/AppSwitcher.tsx', 'src/enexia/switcher.css',
   'scripts/enexia-contract.mjs', 'scripts/enexia-release.mjs', 'scripts/enexia-browser.mjs',
-  'enexia/identity.mjs', 'scripts/enexia-idp-fixture.mjs', 'scripts/enexia-identity-tests.mjs'];
+  'enexia/identity.mjs', 'scripts/enexia-idp-fixture.mjs', 'scripts/enexia-identity-tests.mjs',
+  'enexia/contracts.mjs', 'enexia/exchange.mjs', 'enexia/openapi.json', 'scripts/enexia-exchange-tests.mjs'];
 function fingerprint(root) {
   const files = Object.fromEntries(paths.map(path => {
     const source = readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n', '\n');

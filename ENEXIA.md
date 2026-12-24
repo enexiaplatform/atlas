@@ -1,4 +1,4 @@
-# Enexia v2 · shared shell and organization sign-in
+# Enexia v3 · shared shell, organization sign-in and API contracts
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -16,6 +16,13 @@ browser bundle. Its app allowlist must match the active registry in
 src/enexia/platform.ts. The lock now includes identity, the protocol fixture
 and its tests. Each host retains its own session and authorization logic.
 
+## Shared API and events
+
+[Exchange setup and boundaries](enexia/EXCHANGE.md) describes the staging-only
+Atlas reference reader. Both hosts pin the same [OpenAPI contract](enexia/openapi.json),
+validators, transport and protocol tests. The API version evolves separately
+from the shared code release.
+
 ## Run the local pair
 
 Use separate clean checkouts with Node 24, synthetic data and no hosted environment
@@ -29,9 +36,8 @@ The launcher does not probe availability. Both local servers must be running.
 
 Normal builds are standalone. Only an enexia-local build at its exact
 development origin enables the links. Rebuild with `npm run build` to return
-to standalone. Never publish the local dist. No provisioned identity provider,
-shared session, hosted integration, database change or automatic data exchange
-is part of this release.
+to standalone. Never publish the local dist. The local launcher does not provision identity,
+grant API access or enable the staging adapters.
 
 ## Release and add an app
 

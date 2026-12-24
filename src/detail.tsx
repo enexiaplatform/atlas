@@ -1,8 +1,40 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowUpRight, FileText, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Copy, FileText, Link2 } from "lucide-react";
 import { api, date, fileData, type Detail, type Asset } from "./data";
 import { Field, Editor } from "./editor";
 import { transitions, verification, relations } from "../shared/contracts.mjs";
+function ReferenceButton({ asset }: { asset: Detail }) {
+  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
+  const today = new Date().toISOString().slice(0, 10);
+  if (asset.lifecycle_status !== "Published" || asset.verification_status !== "Verified" ||
+      asset.classification !== "Shareable" || !asset.evidence.length ||
+      (asset.next_review_at && asset.next_review_at.slice(0, 10) < today)) return null;
+  const reference = ["atlas", asset.workspace_id, asset.id, asset.version].join(":");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+  return (
+    <div>
+      <button type="button" onClick={copy}>
+        <Copy size={15} aria-hidden="true" /> Copy reference
+      </button>
+      {status === "copied" && <small role="status"> Version {asset.version} copied</small>}
+      {status === "manual" && (
+        <label>
+          Copy this reference
+          <input aria-label="Atlas reference" readOnly value={reference}
+            onFocus={(event) => event.currentTarget.select()} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 export function AssetDetail({
   id,
   base,
@@ -123,6 +155,7 @@ export function AssetDetail({
           </p>
         </div>
         {draft && <button onClick={() => setEdit(true)}>Edit asset</button>}
+        <ReferenceButton key={a.version} asset={a} />
       </div>
       <div className="pills">
         <span className="pill">{a.lifecycle_status}</span>

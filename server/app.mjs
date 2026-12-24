@@ -1,3 +1,4 @@
+import { mountExchange } from "./enexia-exchange.mjs";
 import { clearTransaction, mountSso, sessionOrganization } from "./enexia-sso.mjs";
 import { ingressAddress } from "./ingress.mjs";
 import { runtimeReady } from "./staging.mjs";
@@ -17,6 +18,7 @@ export function application(
     previewUser = null,
     verifyIdentity = null,
     sso = null,
+    exchange = null,
     textOnly = false,
     trustedPeer = null,
   } = {},
@@ -58,8 +60,9 @@ export function application(
         return res.status(403).json({ error: "Origin mismatch" });
       next();
     },
-    express.json({ limit: "6mb" }),
   );
+  if (exchange) mountExchange(app, db, auth, sso, exchange);
+  app.use("/api", express.json({ limit: "6mb" }));
   const sessionId = (req) =>
     /^atlas_session=([A-Za-z0-9_-]{43}|e1\.[A-Za-z0-9_-]{43}\.[a-f0-9]{64})$/.exec(
       (req.headers.cookie || "")

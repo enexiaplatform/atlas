@@ -1,3 +1,4 @@
+import { atlasExchange } from "../server/enexia-exchange.mjs";
 import { atlasIdentity } from "../server/enexia-sso.mjs";
 import { openDb } from "../server/db.mjs";
 import { application } from "../server/app.mjs";
@@ -20,6 +21,7 @@ async function initialize(env) {
     return application(db, {
       verifyIdentity,
       sso: atlasIdentity(env),
+      exchange: atlasExchange(env),
       textOnly: true,
       trustedPeer: env.ATLAS_TRUSTED_PROXY_IP,
     });

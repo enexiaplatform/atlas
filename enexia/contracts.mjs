@@ -1,6 +1,11 @@
 // Strict versioned protocol. Only these operations can be delegated.
 // Adding a registered app to an organization never grants a new operation.
+export const workflowId = 'atlas.reference.review.v1';
 export const operations = Object.freeze({
+  inspect: Object.freeze({
+    type: 'atlas.reference.inspect.v1', path: '/api/enexia/v1/inspect',
+    from: 'memoire', to: 'atlas', workflow: workflowId, validate: inspection,
+  }),
   resolve: Object.freeze({
     type: 'atlas.reference.resolve.v1', path: '/api/enexia/v1/resolve',
     from: 'memoire', to: 'atlas', validate: metadata,
@@ -73,6 +78,25 @@ function metadata(data) {
     requireValid(typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
       && new Date(d).toISOString().slice(0, 10) === d && d >= new Date().toISOString().slice(0, 10));
   }
+}
+
+// An inspection may report the first public event or a date, never both.
+// A date is inclusive through midnight UTC regardless of the viewer's timezone.
+export function inspection(data, pin) {
+  revision(pin.version);
+  if (data?.status === 'invalidated') {
+    exact(data, ['status', 'event']);
+    invalidations({ events: [data.event], next: data.event?.seq }, { ...pin, after: '0' });
+    return;
+  }
+  exact(data, ['status', 'reviewDate']);
+  const { status, reviewDate } = data;
+  requireValid(status === 'current' || status === 'expired');
+  if (reviewDate === null) return requireValid(status === 'current');
+  requireValid(typeof reviewDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(reviewDate)
+    && new Date(reviewDate).toISOString().slice(0, 10) === reviewDate);
+  const expired = Date.now() >= Date.parse(reviewDate + 'T23:59:59.999Z') + 1;
+  requireValid(expired === (status === 'expired'));
 }
 
 function invalidations(data, pin) {

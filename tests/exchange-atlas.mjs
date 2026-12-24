@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { request } from "node:http";
 import { createExchange } from "../enexia/exchange.mjs";
+import { workflowId } from "../enexia/workflows.mjs";
 import { application } from "../server/app.mjs";
 import { opaque, provision, scoped } from "../server/db.mjs";
 import { atlasExchange } from "../server/enexia-exchange.mjs";
@@ -24,12 +25,12 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
     return { admin, member, consumer, other };
   });
   const workspaceId = admin.workspace;
-  const transact = (run) => db.tx(async (c) => {
-    await scoped(c, admin.user, workspaceId, true);
+  const transact = (run, owner = admin) => db.tx(async (c) => {
+    await scoped(c, owner.user, owner.workspace, true);
     return run(c);
   });
-  const publish = (classification, next_review_at = null) => transact(async (c) => {
-    const asset = await create(c, admin.org, {
+  const publish = (classification, next_review_at = null, owner = admin) => transact(async (c) => {
+    const asset = await create(c, owner.org, {
       title: "Shareable title", domain: "Market Intelligence", asset_type: "Research Report",
       classification, next_review_at, description: "Internal text",
     });
@@ -45,18 +46,28 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
     return change(c, "reviewer", asset.id, published.version, "review", {
       lifecycle_status: "Published", verification_status: "Verified",
     });
-  });
+  }, owner);
   const eligible = await publish("Shareable", "2099-01-01");
   const overdue = await publish("Shareable", "2020-01-01");
+  const expired = await publish("Shareable", "2020-01-01");
+  // Only this fixture was eligible when released. Use a fixed UTC timestamp
+  // well before its review date, without changing the process or database clock.
+  await db.tx((c) => c.query(`
+    update knowledge_asset_versions set created_at = timestamptz '2019-12-01 12:00:00+00'
+    where workspace_id = $1 and asset_id = $2 and version = $3`,
+    [workspaceId, expired.id, expired.version]));
   const internal = await publish("Workspace");
+  const unrelated = await db.tx((c) => provision(c, "Other org", "Other reviewer"));
+  const foreign = await publish("Shareable", null, unrelated);
   const organizationId = randomUUID();
   const providerId = randomUUID();
   const org = { id: organizationId, localId: admin.org, providerId,
     apps: ["memoire", "atlas"], name: "Test org" };
-  const route = { organizationId, workspaceId, consumerId: consumer.user,
+  const route = { organizationId, workspaceId, consumerId: consumer.user, workflows: [workflowId],
     atlasOrigin: "https://atlas-staging.vercel.app", secret: opaque() };
   const env = {
     ATLAS_ENVIRONMENT: "staging", ENEXIA_SSO_ENABLED: "true", ENEXIA_EXCHANGE_ENABLED: "true",
+    ENEXIA_WORKFLOWS_ENABLED: "true",
     ENEXIA_APP_ORIGIN: route.atlasOrigin, ATLAS_SUPABASE_URL: issuer,
     ATLAS_SUPABASE_ANON_KEY: "synthetic", ENEXIA_SSO_SECRET: opaque(),
     ENEXIA_ORGANIZATIONS: JSON.stringify([org]), ENEXIA_EXCHANGE_ROUTES: JSON.stringify([route]),
@@ -65,11 +76,12 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
     expiresAt: Math.floor(Date.now() / 1000) + 300 };
   const sender = (entry = route, consumerKey = consumer.key, fetchImpl) => createExchange({
     app: "memoire", origin: "https://memoire-staging.vercel.app", issuer, organizations: [org], fetchImpl,
-    routes: [{ ...entry, consumerKey }],
+    workflowsEnabled: true, routes: [{ ...entry, consumerKey }],
   });
   const client = sender();
   const pin = { workspaceId, assetId: eligible.id, version: eligible.version };
   const resolve = (input = pin) => client.prepare("resolve", delegation, input);
+  const inspect = (input = pin) => client.prepare("inspect", delegation, input);
   const events = (after = "0", input = pin) =>
     client.prepare("events", delegation, { ...input, after });
 
@@ -77,6 +89,7 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
   assert.throws(() => atlasExchange({ ...env, ATLAS_ENVIRONMENT: "production" }));
   assert.throws(() => atlasExchange({ ...env, ENEXIA_SSO_ENABLED: "false" }));
   assert.equal((await fetch(disabledUrl + "/api/enexia/v1/resolve", { method: "POST" })).status, 404);
+  assert.equal((await fetch(disabledUrl + "/api/enexia/v1/inspect", { method: "POST" })).status, 404);
 
   const serve = async (settings) => {
     const server = application(gateway, {
@@ -121,6 +134,32 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
     });
     assert.deepEqual(await wire.call("resolve", delegation, pin), metadata.body.message.data);
     assert.deepEqual((await send(events())).body.message.data, { events: [], next: "0" });
+    assert.equal(client.canWatch(delegation, workspaceId), true);
+    assert.deepEqual(await wire.call("inspect", delegation, pin),
+      { status: "current", reviewDate: "2099-01-01" });
+    const expiredPin = { workspaceId, assetId: expired.id, version: expired.version };
+    assert.equal((await send(resolve(expiredPin))).status, 404);
+    assert.deepEqual(await wire.call("inspect", delegation, expiredPin),
+      { status: "expired", reviewDate: "2020-01-01" });
+    assert.deepEqual((await send(events("0", expiredPin))).body.message.data, { events: [], next: "0" });
+    // A global opt-out or an unregistered route disables only inspection.
+    const legacyRoute = { ...route, workflows: undefined };
+    assert.equal(sender(legacyRoute).canWatch(delegation, workspaceId), false);
+    for (const settings of [
+      { ...env, ENEXIA_WORKFLOWS_ENABLED: undefined },
+      { ...env, ENEXIA_EXCHANGE_ROUTES: JSON.stringify([legacyRoute]) },
+    ]) {
+      const gated = await serve(settings);
+      try {
+        assert.equal((await send(inspect(), {}, gated)).status, 403);
+        assert.equal((await send(resolve(), {}, gated)).status, 200);
+        assert.equal((await send(events(), {}, gated)).status, 200);
+      } finally {
+        await close(gated);
+      }
+    }
+    assert.equal((await send({ ...resolve(), url: inspect().url })).status, 403);
+    assert.equal((await send(sender(route, other.key).prepare("inspect", delegation, pin))).status, 404);
     const wrongService = sender(route, other.key).prepare("resolve", delegation, pin);
     assert.equal((await send(wrongService)).status, 404);
     for (const headers of [
@@ -129,27 +168,34 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
       { authorization: "invalid" }, { host: "other.invalid" },
       { "x-enexia-signature": "invalid" }, { cookie: "untrusted=1" },
       { origin: route.atlasOrigin },
-    ]) assert.ok((await send(resolve(), headers)).status >= 400);
+    ]) {
+      assert.ok((await send(resolve(), headers)).status >= 400);
+      assert.ok((await send(inspect(), headers)).status >= 400);
+    }
     const oversized = resolve();
     assert.equal((await send({ ...oversized, body: { value: "x".repeat(9000) } })).status, 413);
-    const unknownWorkspace = { ...route, workspaceId: randomUUID() };
-    const invalidScope = sender(unknownWorkspace).prepare("resolve", delegation,
-      { ...pin, workspaceId: unknownWorkspace.workspaceId });
-    assert.equal((await send(invalidScope)).status, 403);
+    const unknownWorkspace = { ...route, workspaceId: unrelated.workspace };
+    for (const operation of ["resolve", "inspect"]) {
+      const invalidScope = sender(unknownWorkspace).prepare(operation, delegation,
+        { workspaceId: unrelated.workspace, assetId: foreign.id, version: foreign.version });
+      assert.equal((await send(invalidScope)).status, 403);
+    }
     const mismatched = await serve({ ...env, ENEXIA_ORGANIZATIONS:
       JSON.stringify([{ ...org, localId: randomUUID() }]) });
     try {
       assert.ok((await send(resolve(), {}, mismatched)).status >= 400);
+      assert.equal((await send(inspect(), {}, mismatched)).status, 404);
     } finally {
       await close(mismatched);
     }
     for (const rejected of [
       { ...pin, assetId: overdue.id }, { ...pin, assetId: internal.id },
       { ...pin, version: eligible.version - 1 }, { ...pin, version: 1 },
-      { ...pin, assetId: randomUUID() },
+      { ...pin, assetId: randomUUID() }, { ...pin, assetId: foreign.id, version: foreign.version },
     ]) {
       assert.equal((await send(resolve(rejected))).status, 404);
       assert.equal((await send(events("0", rejected))).status, 404);
+      assert.equal((await send(inspect(rejected))).status, 404);
     }
 
     // A withdrawal invalidates the pin once. Later private edits produce no public events.
@@ -165,23 +211,39 @@ export async function verifyAtlasExchange(db, gateway, disabledUrl) {
     assert.equal(data.events.length, 1);
     assert.equal(data.events[0].version, withdrawal.version);
     assert.equal(data.next, data.events[0].seq);
+    assert.deepEqual(await wire.call("inspect", delegation, pin),
+      { status: "invalidated", event: data.events[0] });
     assert.deepEqual((await send(events())).body.message.data, data);
     assert.deepEqual((await send(events(data.next))).body.message.data, { events: [], next: data.next });
+    // Even an overdue pin reports the first change, never its former metadata.
+    const retired = await transact((c) => change(c, "reviewer", expired.id, expired.version, "review", {
+      lifecycle_status: "Draft", verification_status: "Unverified",
+    }));
+    const retirement = (await send(events("0", expiredPin))).body.message.data.events[0];
+    assert.equal(retirement.version, retired.version);
+    assert.deepEqual(await wire.call("inspect", delegation, expiredPin),
+      { status: "invalidated", event: retirement });
     const live = await publish("Shareable");
     const current = { ...pin, assetId: live.id };
     const prepared = resolve(current);
+    const pendingInspection = inspect(current);
     assert.equal((await send(prepared)).status, 200);
+    assert.deepEqual(await wire.call("inspect", delegation, current), { status: "current", reviewDate: null });
     for (const [principal, role] of [[member, "viewer"], [consumer, "consumer"]]) {
       await db.tx((c) => c.query("delete from memberships where workspace_id=$1 and principal_id=$2",
         [workspaceId, principal.user]));
       assert.equal((await send(prepared)).status, 404);
       assert.equal((await send(events())).status, 404);
+      assert.equal((await send(pendingInspection)).status, 404);
+      assert.equal((await send(inspect())).status, 404);
       await db.tx((c) => c.query("insert into memberships values($1,$2,$3)",
         [workspaceId, principal.user, role]));
     }
     assert.equal((await send(resolve(current))).status, 200);
+    assert.equal((await send(pendingInspection)).status, 200);
     await db.tx((c) => c.query("delete from credentials where principal_id=$1", [consumer.user]));
     assert.equal((await send(prepared)).status, 401);
+    assert.equal((await send(pendingInspection)).status, 401);
   } finally {
     await close(server);
   }

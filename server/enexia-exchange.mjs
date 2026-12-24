@@ -9,6 +9,7 @@ export function atlasExchange(env) {
     throw Error("Atlas exchange requires staging SSO");
   return createExchange({
     app: "atlas", ssoSecret: env.ENEXIA_SSO_SECRET,
+    workflowsEnabled: env.ENEXIA_WORKFLOWS_ENABLED === "true",
     routes: JSON.parse(env.ENEXIA_EXCHANGE_ROUTES),
     origin: env.ENEXIA_APP_ORIGIN,
     issuer: env.ATLAS_SUPABASE_URL,
@@ -54,37 +55,61 @@ async function resolve(c, { assetId, version }) {
     where a.workspace_id = scope() and a.id = $1 and a.version = $2
       and a.lifecycle_status = 'Published' and a.classification = 'Shareable'
       and a.verification_status = 'Verified'
-      and (a.next_review_at is null or a.next_review_at >= current_date)`,
+      and (a.next_review_at is null or a.next_review_at >= (now() at time zone 'UTC')::date)`,
     [assetId, version]);
   if (!data || !data.evidenceCount) unavailable();
   return data;
 }
 
-async function events(c, { assetId, version, after }) {
+async function readPin(c, { assetId, version, after = "0" }) {
   // The consumer's ordinary feed hides withdrawals. Use the human member's
   // scoped outbox but disclose only the first invalidation of a past release.
+  // Read the release, first change and live version in one database snapshot.
   // Apply "after" outside the LIMIT so later private edits stay invisible.
   const pin = await first(c, `
-    select 1 from knowledge_asset_versions v
+    select a.id is not null as live,
+           to_char(a.next_review_at, 'YYYY-MM-DD') as "reviewDate",
+           a.next_review_at < (now() at time zone 'UTC')::date as expired,
+           i.event_id as id, i.seq::text as seq, i.asset_version as version,
+           to_char(i.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt"
+    from knowledge_asset_versions v
+    left join lateral (
+      select event_id, seq, asset_version, occurred_at
+      from integration_events
+      where workspace_id = v.workspace_id and asset_id = v.asset_id and asset_version > v.version
+      order by seq limit 1
+    ) i on i.seq > $3::bigint
+    left join knowledge_assets a
+      on a.workspace_id = v.workspace_id and a.id = v.asset_id and a.version = v.version
+      and a.lifecycle_status = 'Published' and a.classification = 'Shareable'
+      and a.verification_status = 'Verified'
+      and exists (select 1 from evidence_records e
+                  where e.workspace_id = a.workspace_id and e.asset_id = a.id)
     where v.workspace_id = scope() and v.asset_id = $1 and v.version = $2
       and v.snapshot->>'lifecycle_status' = 'Published'
       and v.snapshot->>'classification' = 'Shareable'
       and v.snapshot->>'verification_status' = 'Verified'
       and jsonb_array_length(v.snapshot->'evidence') > 0
       and (v.snapshot->>'next_review_at' is null or
-           left(v.snapshot->>'next_review_at', 10)::date >= v.created_at::date)`,
-    [assetId, version]);
+           left(v.snapshot->>'next_review_at', 10)::date >= (v.created_at at time zone 'UTC')::date)`,
+    [assetId, version, after]);
   if (!pin) unavailable();
-  const event = await first(c, `
-    select event_id as id, seq::text as seq, asset_version as version,
-           to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "occurredAt"
-    from (
-      select event_id, seq, asset_version, occurred_at
-      from integration_events
-      where workspace_id = scope() and asset_id = $1 and asset_version > $2
-      order by seq limit 1
-    ) invalidation where seq > $3::bigint`, [assetId, version, after]);
+  const { id, seq, version: revision, occurredAt, live, reviewDate, expired } = pin;
+  const event = id ? { id, seq, version: revision, occurredAt } : null;
+  return { event, live, reviewDate, expired };
+}
+
+async function events(c, input) {
+  const { event } = await readPin(c, input);
+  const { after } = input;
   return { events: event ? [event] : [], next: event?.seq ?? after };
+}
+
+async function inspect(c, input) {
+  const { event, live, reviewDate, expired } = await readPin(c, input);
+  if (event) return { status: "invalidated", event };
+  if (!live) unavailable();
+  return { status: expired ? "expired" : "current", reviewDate };
 }
 
 export function mountExchange(app, db, auth, sso, exchange) {
@@ -94,7 +119,7 @@ export function mountExchange(app, db, auth, sso, exchange) {
     (error, _req, res, _next) => {
       res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid exchange request" });
     });
-  for (const [operation, read] of Object.entries({ resolve, events })) {
+  for (const [operation, read] of Object.entries({ resolve, events, inspect })) {
     app.post("/api/enexia/v1/" + operation, async (req, res) => {
       if (req.headers.host !== host || req.headers.origin !== undefined ||
           req.headers.cookie !== undefined || req.headers["sec-fetch-site"] !== undefined ||

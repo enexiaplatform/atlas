@@ -1,18 +1,20 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "files": {
-    "src/enexia/platform.ts": "1f1ab43374742fc14673ed21ca626b2507d8df98c0fef0b93839348b6dbbd667",
+    "src/enexia/platform.ts": "25f22657f7b7e4d970582b0b87c08855e34e947f04099911ea1541fd84368cb7",
     "src/enexia/AppSwitcher.tsx": "49a87ba74c1a149e2bd6363573271df534b09214bba748e7e9738732e47f9971",
     "src/enexia/switcher.css": "8ff8612a0952ee9115caea270b1e1a4a2339741054a5a807173cdadb8696bfc5",
-    "scripts/enexia-contract.mjs": "ed117811d3f6c72d06e04a5a57ce67b17d93d2e0914e63ea0f9c6f6a9ca28ccd",
-    "scripts/enexia-release.mjs": "f282b354c136e3f270142fbf6db1ea117adc80e765834cfa982d765126d5bcbf",
+    "scripts/enexia-contract.mjs": "89230731cd62b56127b801eadf48d2abafbb93aa9f6fd3a60896f8b50c36ee50",
+    "scripts/enexia-release.mjs": "30b109c9db914b6298e9791a42ec4f895e850d97744d928c2a1eba7e3ee68d6d",
     "scripts/enexia-browser.mjs": "a8cc5ab7d74c58fc3bed36240c85d90fe1bf0213585036144dacf355c1fbc477",
     "enexia/identity.mjs": "2dde61f2779295fcd3b959a0afc39a03afba2c5526f738ac73d691a95aa1b87d",
     "scripts/enexia-idp-fixture.mjs": "f963e5b1928ba059e71885f4f85e366ffe5b38d1173d99d2326a3adea40c11f5",
     "scripts/enexia-identity-tests.mjs": "db1db998ca4dee253d2c16f174d8d0414bebf547e4dd38abec89892303699134",
-    "enexia/contracts.mjs": "ecac4032c594e845413482728df0397b72b96eab538cfa67fa3d883b6c1887d8",
-    "enexia/exchange.mjs": "36c8c7b6bf5b3ff13ffef264414d7e104984cfffe52437c409d462beaf54f4aa",
-    "enexia/openapi.json": "88371ed392a2c77db5ec586bedbf3c36575cf7b8be434e5391ef9551de9527c0",
-    "scripts/enexia-exchange-tests.mjs": "92d512677555ca11bea3a6599fefeb3696a159c090e54bda197f2d8f989560f2"
+    "enexia/contracts.mjs": "6a5e9bff0f5276c95b955e1af6a68fb3dff3366e373c4e624ab86147b230fd34",
+    "enexia/exchange.mjs": "065e1b097b94edc3f02b6d276cb4d126f84cc86cd315830f0751096eb674df9a",
+    "enexia/openapi.json": "728807870b208d06f257d1ff8f439f105f883f5841c4199b813a7f83fca8656a",
+    "scripts/enexia-exchange-tests.mjs": "235e7a368cbf0a780a331e5ab5b31d2477e0e317118f34c6f547d190a497fd98",
+    "enexia/workflows.mjs": "ac97baee37af0ca771aa7762df7a4df15c7d6f4d61b09c229c2a7e41ca6f6c6b",
+    "scripts/enexia-workflow-tests.mjs": "95ac4db0bf4807ba778ebd05505c2c373a513689e8e43221d886a91d6ad487c9"
   }
 }

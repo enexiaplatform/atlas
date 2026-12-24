@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fixture } from './enexia-idp-fixture.mjs';
 import { createExchange } from '../enexia/exchange.mjs';
-import { operations } from '../enexia/contracts.mjs';
+import { operations, workflowId } from '../enexia/contracts.mjs';
 
 const key = () => randomBytes(32).toString('base64url');
 const metadata = { title: 'Report', domain: 'Lab', assetType: 'Study', evidenceCount: 2, reviewDate: null };
@@ -17,11 +17,11 @@ function pair() {
   const session = { userId, subject: issuer + '#' + userId, organizationId: org.id,
     providerId: org.providerId, expiresAt: Math.floor(Date.now() / 1000) + 600 };
   const pin = { workspaceId: randomUUID(), assetId: randomUUID(), version: 3 };
-  const route = { organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
+  const route = { workflows: [workflowId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
     consumerId: randomUUID(), secret: key() };
-  const server = createExchange({ app: 'atlas', origin: route.atlasOrigin,
+  const server = createExchange({ app: 'atlas', workflowsEnabled: true, origin: route.atlasOrigin,
     issuer, organizations: [{ ...org, localId }], routes: [route] });
-  const config = { app: 'memoire', origin: 'https://memoire.example.test', issuer, organizations: [org],
+  const config = { app: 'memoire', workflowsEnabled: true, origin: 'https://memoire.example.test', issuer, organizations: [org],
     ssoSecret: secret, routes: [{ ...route, consumerKey: key() }] };
   const client = createExchange(config);
   return { session, pin, server, client, localId, config };
@@ -32,6 +32,11 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
   const doc = JSON.parse(readFileSync(new URL('../enexia/openapi.json', import.meta.url)));
   function shape(schema, data) {
     if (schema.$ref) return shape(doc.components.schemas[schema.$ref.split('/').pop()], data);
+    if (schema.oneOf) {
+      const candidates = schema.oneOf.filter(item => item.properties.status.const === data.status);
+      assert.equal(candidates.length, 1);
+      return shape(candidates[0], data);
+    }
     if (schema.const !== undefined) assert.equal(data, schema.const);
     if (schema.properties) {
       assert.equal(schema.additionalProperties, false);
@@ -45,7 +50,8 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
     const { session, pin, server, config, localId } = pair();
     const api = doc.paths[op.path].post;
     assert.equal(api.operationId, name);
-    const data = name === 'events' ? invalidations : metadata;
+    const data = name === 'inspect' ? { status: 'invalidated', event }
+      : name === 'events' ? invalidations : metadata;
     const client = createExchange({ ...config, fetchImpl: async (url, options) => {
       assert.equal(url, config.routes[0].atlasOrigin + op.path);
       assert.equal(options.method, 'POST');

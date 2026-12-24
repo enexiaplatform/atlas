@@ -33,6 +33,9 @@ detail page of an eligible asset. No automatic import or write takes place.
    consumer credential to cut access and replace keys on both hosts to rotate.
    Never include these settings in client builds, logs, test snapshots or URLs.
 
+The optional [review workflow](WORKFLOWS.md) adds the separately gated
+inspection route and durable subscriptions. Ordinary previews still save nothing.
+
 ## Authorization and freshness
 
 The [OpenAPI definition](openapi.json) documents the signed server protocol.
@@ -52,6 +55,8 @@ and protect both servers accordingly.
 | --- | --- |
 | /api/enexia/v1/resolve | Current published, verified and shareable version with evidence and a valid review date. Only title, domain, asset type, evidence count and review date are returned. |
 | /api/enexia/v1/events | At most the first invalidation of a previously eligible version from the Atlas outbox. No edit contents or later private history. |
+
+For `/api/enexia/v1/inspect`, see [the v4 setup](WORKFLOWS.md).
 
 An event is `atlas.reference.invalidated.v1`. Treat it as a terminal condition
 for this pin. Deduplicate by organization, workspace, asset, version and event ID.

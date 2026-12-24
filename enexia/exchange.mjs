@@ -1,6 +1,7 @@
 // Server-only transport. The host resolves the login and checks database membership.
 // A signed read delegates no writes. The target must separately authorize both principals.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { workflowId, allowedWorkflows } from './workflows.mjs';
 import { directory } from './identity.mjs';
 import { exact, operation, reply, requireValid, uuid, validateInput, validateRequest } from './contracts.mjs';
 
@@ -51,7 +52,7 @@ async function readJson(response) {
   }
 }
 
-export function createExchange({ app, origin, issuer, organizations, routes, ssoSecret, fetchImpl = fetch }) {
+export function createExchange({ app, origin, issuer, organizations, routes, ssoSecret, workflowsEnabled = false, fetchImpl = fetch }) {
   originOnly(origin);
   originOnly(issuer);
   requireValid(issuer !== origin && Array.isArray(routes) && routes.length > 0);
@@ -74,12 +75,14 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     requireValid(!catalog.has(uuid(workspaceId)));
     consumers.add(consumerId);
     secrets.add(secret);
-    catalog.set(workspaceId, { org, atlasOrigin, consumerId, key, consumerKey });
+    const workflows = allowedWorkflows(entry.workflows, workflowsEnabled, app);
+    catalog.set(workspaceId, { org, atlasOrigin, consumerId, key, consumerKey, workflows });
   }
 
-  function lookup(workspaceId, orgId, providerId) {
+  function lookup(workspaceId, orgId, providerId, workflow) {
     const route = catalog.get(workspaceId);
     requireValid(route && route.org.id === orgId && route.org.providerId === providerId);
+    if (workflow) requireValid(route.workflows.has(workflow));
     return route;
   }
 
@@ -91,6 +94,12 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
         session.organizationId === org.id && session.providerId === org.providerId);
   }
 
+  function canWatch(session, workspaceId) {
+    return supports(session) && [...catalog].some(([id, route]) =>
+      (workspaceId === undefined || workspaceId === id) && route.org.id === session.organizationId
+      && route.org.providerId === session.providerId && route.workflows.has(workflowId));
+  }
+
   function prepare(name, session, input) {
     requireValid(supports(session));
     const spec = operation(name);
@@ -98,7 +107,7 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     const { workspaceId, ...payload } = input;
     validateInput(name, payload);
     const { organizationId, userId, providerId } = session;
-    const route = lookup(workspaceId, organizationId, providerId);
+    const route = lookup(workspaceId, organizationId, providerId, spec.workflow);
     const issuedAt = now();
     const body = {
       type: spec.type, requestId: randomUUID(), source: app, target: spec.to,
@@ -139,7 +148,7 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     requireValid(app === spec.to && headers && typeof headers.authorization === 'string'
       && /^Bearer [A-Za-z0-9_-]{43}$/.test(headers.authorization));
     validateRequest(name, body, now());
-    const route = lookup(body.workspaceId, body.organizationId, body.providerId);
+    const route = lookup(body.workspaceId, body.organizationId, body.providerId, spec.workflow);
     requireValid(body.consumerId === route.consumerId && body.issuer === issuer);
     const url = origin + spec.path;
     authentic(sign(route.key, 'POST', url, headers.authorization, body), headers['x-enexia-signature']);
@@ -159,5 +168,5 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { message, signature: sign(context.key, 'response', context.url, request.requestId, message) };
   }
 
-  return app === 'memoire' ? Object.freeze({ supports, prepare, call }) : Object.freeze({ verify, respond });
+  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond });
 }

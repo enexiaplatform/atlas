@@ -1,4 +1,4 @@
-# Enexia v3 · shared shell, organization sign-in and API contracts
+# Enexia v4 · organization-scoped workflows and automation
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -22,6 +22,13 @@ and its tests. Each host retains its own session and authorization logic.
 Atlas reference reader. Both hosts pin the same [OpenAPI contract](enexia/openapi.json),
 validators, transport and protocol tests. The API version evolves separately
 from the shared code release.
+
+## Workflows in staging
+
+[Reference reviews](enexia/WORKFLOWS.md) adds a separate per-route permission,
+a signed inspection and a personal review queue. This opt-in extension uses
+the existing identity and exchange checks. Older resolve and events clients
+can continue operating with no workflow configuration.
 
 ## Run the local pair
 

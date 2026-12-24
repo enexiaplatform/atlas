@@ -1,5 +1,6 @@
 import './enexia-identity-tests.mjs';
 import './enexia-exchange-tests.mjs';
+import './enexia-workflow-tests.mjs';
 import { fixture } from './enexia-idp-fixture.mjs';
 import { createIdentity } from '../enexia/identity.mjs';
 import test from 'node:test';

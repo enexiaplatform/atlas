@@ -1,3 +1,5 @@
+import { AppSwitcher } from "./enexia/AppSwitcher";
+import { atlasShell } from "./enexiaContext";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -271,6 +273,7 @@ function Shell({
           <span>
             ENEXIA <b>ATLAS</b>
           </span>
+          <AppSwitcher context={atlasShell(w, pilot)} />
         </div>
         <label className="workspace">
           <span className="wsicon">

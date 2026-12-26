@@ -16,6 +16,8 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   t.after(close);
   const [a, b] = teams;
   await assert.rejects(send("https://other.example.test/api/me"), /Outside Atlas pilot/);
+  await assert.rejects(send(origin + "/api/me", { headers: { host: "other.example.test" } }),
+    /Outside Atlas pilot/);
   const start = await send(origin + "/api/enexia/start", {
     method: "POST", headers: { origin }, body: new URLSearchParams({ organizationId: idp.org.id }),
   });
@@ -45,6 +47,7 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   assert.equal((await client.call("inspect", bob, b.pin)).status, "current");
   // Keep the signature and workspace valid so Atlas itself has to reject the foreign asset.
   const foreign = client.prepare("resolve", alice, { ...b.pin, workspaceId: a.pin.workspaceId });
+  await assert.rejects(send(foreign.url, { headers: { cookie } }), /No cookies in signed exchange/);
   assert.equal((await send(foreign.url, {
     method: "POST", headers: foreign.headers, body: JSON.stringify(foreign.body),
   })).status, 404);

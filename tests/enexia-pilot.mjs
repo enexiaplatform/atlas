@@ -72,7 +72,8 @@ function loopback(server) {
   return async (url, options) => {
     const input = new Request(url, options);
     const target = new URL(input.url);
-    if (target.origin !== origin || !target.pathname.startsWith("/api/"))
+    if (target.origin !== origin || !target.pathname.startsWith("/api/") ||
+        (input.headers.has("host") && input.headers.get("host") !== target.host))
       throw Error("Outside Atlas pilot");
     if (input.headers.has("cookie") && target.pathname.startsWith("/api/enexia/v1/"))
       throw Error("No cookies in signed exchange");

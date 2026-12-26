@@ -114,3 +114,71 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   await assert.rejects(client.call("activity", bob, b.pin));
   await assert.rejects(client.call("inspect", bob, b.pin));
 });
+
+test("managed Atlas sessions recheck app policy, admin rights and individual cross-app grants", async t => {
+  const idp = fixture({ apiKey: "sb_publishable_fixture" });
+  const { issuer, fetchImpl } = idp;
+  const organizations = [{ ...idp.org, userId: idp.userId }];
+  let ticket, suspended = false;
+  const rights = { role: "auditor", revision: 1, organization: "Example", features: ["references"] };
+  async function controlFetch(url, options) {
+    assert.equal(url, issuer + "/rest/v1/rpc/enexia_control");
+    const { p_command, p_organization, p_user } = JSON.parse(options.body);
+    assert.equal(p_user, idp.userId);
+    assert.equal(p_organization, idp.org.id);
+    if (p_command.action === "bind") {
+      assert.ok(options.headers.Authorization);
+      ticket = options.headers["x-enexia-ticket"];
+      return Response.json(rights);
+    }
+    assert.equal(options.headers.Authorization, undefined);
+    if (suspended) return new Response(null, { status: 403 });
+    if (p_command.action === "inspect") return Response.json({ features: rights.features });
+    assert.ok(ticket && ticket === options.headers["x-enexia-ticket"]);
+    if (p_command.action === "access") return Response.json(rights);
+    if (p_command.action === "snapshot") return Response.json({
+      ...rights, actor: p_user, members: [], audit: [], apps: ["atlas"], departments: [],
+    });
+    return new Response(null, { status: 403 });
+  }
+  const { origin, teams, send, close } = await startPilot({ issuer, organizations, fetchImpl, controlFetch });
+  t.after(close);
+  const start = await send(origin + "/api/enexia/start", {
+    method: "POST", headers: { origin }, body: new URLSearchParams({ organizationId: idp.org.id }),
+  });
+  assert.equal(start.status, 303);
+  const code = idp.login(start.headers.get("location"));
+  const callback = await send(origin + "/api/enexia/callback?code=" + code, {
+    headers: { cookie: start.headers.getSetCookie()[0].split(";")[0] },
+  });
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get("location"), "/");
+  const cookie = callback.headers.getSetCookie().find((s) => s.startsWith("atlas_session=")).split(";")[0];
+  const me = () => send(origin + "/api/me", { headers: { cookie } });
+  const control = (body, extra = {}) => send(origin + "/api/enexia/admin", {
+    method: "POST", headers: { cookie, origin, "content-type": "application/json", ...extra },
+    body: JSON.stringify(body),
+  });
+  const snapshot = { action: "snapshot" };
+  assert.equal((await control(snapshot)).status, 200);
+  assert.equal((await control({ ...snapshot, userId: randomUUID() })).status, 400);
+  assert.equal((await control({ action: "bind" })).status, 400);
+  assert.equal((await control(snapshot, { origin: "https://foreign.example.test" })).status, 403);
+  assert.equal((await control({ action: "department", revision: 1, name: "Test" })).status, 403);
+  const client = createExchange({
+    app: "memoire", origin: "https://memoire-staging.example.test", issuer, organizations,
+    routes: teams.map(t => t.route), workflowsEnabled: true, fetchImpl: send,
+  });
+  const session = { organizationId: idp.org.id, userId: idp.userId, providerId: idp.org.providerId,
+    subject: issuer + "#" + idp.userId, expiresAt: Math.floor(Date.now() / 1000) + 300 };
+  assert.ok((await client.call("resolve", session, teams[0].pin)).title);
+  await assert.rejects(client.call("inspect", session, teams[0].pin));
+  rights.features = [];
+  await assert.rejects(client.call("resolve", session, teams[0].pin));
+  assert.equal((await me()).status, 200);
+  suspended = true;
+  assert.equal((await me()).status, 401);
+  assert.equal((await control(snapshot)).status, 403);
+  assert.equal((await send(origin + "/api/v1/workspaces/" + teams[0].pin.workspaceId + "/assets",
+    { headers: { cookie } })).status, 401);
+});

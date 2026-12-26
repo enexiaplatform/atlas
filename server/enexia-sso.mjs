@@ -1,3 +1,4 @@
+import { policyClient } from "../enexia/administration.mjs";
 import express from "express";
 import { createIdentity } from "../enexia/identity.mjs";
 import { digest, fail, first, opaque } from "./db.mjs";
@@ -8,7 +9,7 @@ const cookieOptions = {
   path: "/", sameSite: "lax", secure: true, httpOnly: true,
 };
 
-export function atlasIdentity(env, initialize = createIdentity) {
+export function atlasIdentity(env, initialize = createIdentity, send = fetch) {
   if (!env.ENEXIA_SSO_ENABLED || env.ENEXIA_SSO_ENABLED === "false") return null;
   if (env.ENEXIA_SSO_ENABLED !== "true" || env.ATLAS_ENVIRONMENT !== "staging")
     throw Error("Enexia SSO requires an explicit staging configuration");
@@ -19,6 +20,8 @@ export function atlasIdentity(env, initialize = createIdentity) {
     callbackPath, organizations,
   });
   return {
+    policy: policyClient({ env, app: "atlas", issuer: env.ATLAS_SUPABASE_URL,
+      apiKey: env.ATLAS_SUPABASE_ANON_KEY, organizations, send }),
     origin: identity.origin,
     list: () => identity.list(),
     localId: (id) => identity.localId(id),
@@ -84,7 +87,7 @@ export function mountSso(app, db, sso, throttle, sessionId) {
       return res.redirect(303, "/?enexia=denied");
     try {
       const transactionCookie = decodeURIComponent(cookies[0].slice(transaction.length + 1));
-      const { organizationId, localOrganizationId, expiresAt, subject } = await sso.finish(code, transactionCookie);
+      const { organizationId, localOrganizationId, expiresAt, subject, accessToken } = await sso.finish(code, transactionCookie);
       const expires = Math.min(Date.now() + 8 * 3600000, expiresAt * 1000);
       const nonce = opaque();
       const binding = sso.binding(nonce, subject, organizationId);
@@ -97,6 +100,9 @@ export function mountSso(app, db, sso, throttle, sessionId) {
           "select id from principals where subject=$1 and kind='person'", [subject]);
         if (!person || !(await currentMember(c, person.id, localOrganizationId)))
           fail(403, "Unmapped identity");
+        if (sso.policy) {
+          await sso.policy({ organizationId, subject, session, accessToken }, { action: "bind" });
+        }
         const previous = sessionId(req);
         if (previous)
           await c.query("delete from sessions where digest=$1", [digest(previous)]);

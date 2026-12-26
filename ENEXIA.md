@@ -1,4 +1,4 @@
-# Enexia v5 · notifications and activity
+# Enexia v6 · unified search and knowledge discovery
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,38 @@ checks, domain model and deployment. The app switcher sees only a display
 label, session mode, current app and allowed destinations. Do not put IDs,
 customer content, credentials or role decisions in launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Search in staging
+
+Search Enexia is a separate submit action in each existing search bar. Ordinary
+typing stays local to the host. Each request searches one workspace and returns
+at most five entries per source. Results expire after a minute and are cleared
+on query changes, visibility loss or dismissal. There is no shared index.
+Atlas matches published, verified and shareable titles, asset types and domains
+with evidence and a valid review date. Memoire matches only the signed-in
+person's synced note titles and categories explicitly selected in Business
+Vault for this organization and workspace. Re-enable a changed note to see it
+again. Never match private bodies, tags, CRM fields or evidence text.
+
+For isolated staging only, enable SSO, exchange and the workflow gate. Add
+`enexia.discovery.v1` to the chosen route workflows on both hosts. Give that
+route a human-readable `searchLabel` in Memoire. Use the Phase 4 store key and
+apply Memoire's scripts/staging/enexia-discovery.sql after the watches schema.
+Bind the local organization, SAML provider and workspace in enexia_private.routes
+under the new workflow ID. Provision the SHA-256 digest of a unique random
+32-byte unpadded base64url credential (hash the encoded text) in
+enexia_private.discovery_keys. Configure the corresponding Atlas server secret
+in ATLAS_DISCOVERY_KEYS as a JSON map from workspace UUID to credential.
+Never reuse a signing, consumer or watch credential. Remove a grant or the
+database key to turn off discovery. No hosted data migration runs from either PR.
+
+The Atlas coordinator checks the current person and consumer before and after
+calling the restricted Memoire title RPC at the trusted issuer. The RPC verifies
+the per-workspace capability and live Memoire membership. Failures discard the
+whole federated response. Existing host searches stay available. The only
+cross-app actions in results are explicit copies of a title or Atlas reference.
+For a new source, add an authorized projection, register the source in the
+contract and UI, and test denial and response limits in both hosts.
 
 ## Activity center in staging
 

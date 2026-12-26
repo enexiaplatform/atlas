@@ -182,11 +182,12 @@ export function application(
         return {
           ...p,
           ...(p.organization && exchange ? { activity: true } : {}),
-          workspaces: await rows(
+          workspaces: (await rows(
             c,
             "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 and ($2::uuid is null or (w.organization_id=$2 and m.role <> 'consumer')) order by w.name",
             [p.id, p.organization ? sso.localId(p.organization.id) : null],
-          ),
+          )).map(w => p.organization && exchange?.discovery?.enabled(p.organization.id, w.id)
+            ? { ...w, discovery: true } : w),
         };
       }),
     ),

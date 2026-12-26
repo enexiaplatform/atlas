@@ -1,3 +1,4 @@
+import { Discovery } from "./enexia/Discovery";
 import { ActivityCenter } from "./enexia/ActivityCenter";
 import { AppSwitcher } from "./enexia/AppSwitcher";
 import { atlasShell } from "./enexiaContext";
@@ -207,6 +208,7 @@ function Shell({
   refresh: () => void;
   logout: () => void;
 }) {
+  const [searchText, setSearchText] = useState("");
   const base = "/api/v1/workspaces/" + w.id;
   const [page, P] = useState("Overview"),
     [id, I] = useState(() =>
@@ -378,10 +380,15 @@ function Shell({
             <Search size={15} />
             <input
               name="q"
+              onChange={e => setSearchText(e.target.value)}
               aria-label="Search all assets"
               placeholder="Search workspace…"
             />
           </form>
+          {me.organization && w.discovery && (
+            <Discovery host="atlas" initial={searchText} onAsset={open}
+              scopes={[{ id: w.id, name: me.organization.name + " · " + w.name }]} />
+          )}
           {me.organization && me.activity && (
             <ActivityCenter workspaceId={w.id} label={me.organization.name + " · " + w.name}
               onOpen={open} />

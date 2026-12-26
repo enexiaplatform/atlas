@@ -1,3 +1,4 @@
+import { searchClient, spaces } from '../src/enexia/discovery.ts';
 import { entries, snapshot, unread } from '../src/enexia/activity.ts';
 import './enexia-identity-tests.mjs';
 import './enexia-exchange-tests.mjs';
@@ -83,4 +84,51 @@ test('one notification per release, fresh on withdrawal and a shared chronologic
   assert.deepEqual(entries(snapshot([row]), true).map(x => x.label), [
     'Read · Version changed', 'Version changed', 'Read · Review due soon', 'Version published',
   ]);
+});
+
+test('discovery never reuses a result after scope change, revocation or a slower response', async () => {
+  const space = 'aaaaaaaa-aaaa-4444-8111-000000000001';
+  const other = 'bbbbbbbb-bbbb-4444-8111-000000000002';
+  const note = { source: 'memoire', title: 'Đề xuất', id: other, category: 'fact', domain: null, version: null };
+  const asset = { source: 'atlas', title: 'A new release', id: space, category: 'Report', domain: 'Đề xuất', version: 2 };
+  assert.throws(() => spaces([{ id: space, name: 'a' }, { id: space, name: 'b' }]));
+  const pending = [];
+  const received = [];
+  const publish = value => received.push(value);
+  const client = searchClient('memoire', 'fake', (url, options) => {
+    assert.equal(url, '/api/commercial?resource=enexia-search');
+    assert.equal(options.headers.get('authorization'), 'Bearer fake');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.deepEqual(Object.keys(JSON.parse(options.body)).sort(), ['query', 'workspaceId']);
+    return new Promise(resolve => pending.push(resolve));
+  });
+  const first = client.run(space, 'slow', publish);
+  const next = client.run(other, 'de xuat', publish);
+  pending[1](Response.json({ items: [asset, note] }));
+  await next;
+  pending[0](Response.json({ items: [asset] }));
+  await first;
+  assert.deepEqual(received, [[note, asset]]);
+  const closed = client.run(space, 'closing', publish);
+  client.clear();
+  pending[2](Response.json({ items: [asset] }));
+  await closed;
+  assert.equal(received.length, 1);
+  for (const response of [new Response(null, { status: 403 }), Response.json({ items: [note, note] }),
+    Response.json({ items: [{ ...note, body: 'private' }] })]) {
+    const request = client.run(other, 'query', publish);
+    pending.at(-1)(response);
+    await request;
+    assert.equal(received.at(-1), null);
+  }
+  const atlas = searchClient('atlas', undefined, async (url, options) => {
+    assert.equal(url, '/api/enexia/discover');
+    assert.equal(options.credentials, 'same-origin');
+    assert.ok(!options.headers.has('authorization'));
+    return Response.json({ items: [] });
+  });
+  await atlas.run(space, 'query', publish);
+  assert.deepEqual(received.at(-1), []);
 });

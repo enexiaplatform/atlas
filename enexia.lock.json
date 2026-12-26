@@ -19,7 +19,7 @@
     "src/enexia/activity.css": "35173dd876d4d128f69e0ba1d8d0a21e5335f1af2231d4f9fe8fc6533f2f79f7",
     "src/enexia/platform.ts": "f0b255c844306d3faea486c09d07f4502a032dfaa7ed415d2bbceb057d2e4930",
     "src/enexia/AppSwitcher.tsx": "fe05184525032239113138858eae2398a96bdc4d81f46870826f114daaa79a88",
-    "src/enexia/switcher.css": "f0018f92520054361d2fe4f8de2139b61e77e9ec21ab533205cae5b2d5ce81f5",
+    "src/enexia/switcher.css": "072eb7445d9c2a713184944a52bae829ef67707816fb74a1bfd83cc1af2d8216",
     "scripts/enexia-contract.mjs": "6d16370127f3e14c4a157b1d6a9b20e76cfd0ad9b0929871e933c111e1fd213d",
     "scripts/enexia-release.mjs": "f3a3e0a934c6e95461481cc234ca1ea07453c7e0de0fa79f7c7f56e0057b93b4",
     "scripts/enexia-browser.mjs": "a8cc5ab7d74c58fc3bed36240c85d90fe1bf0213585036144dacf355c1fbc477",

@@ -1,12 +1,44 @@
-# Enexia v7 · organization administration and access control
+# Enexia v8 · Workspace Home and app launcher
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
 Each host owns its own src/enexiaContext.ts adapter, sign-in, data scope, role
-checks, domain model and deployment. The app switcher sees only a display
-label, session mode, current app and allowed destinations. Do not put IDs,
-customer content, credentials or role decisions in launch URLs. App links
+checks, domain model and deployment. The local app switcher uses only presentation data.
+Keep organization and workspace IDs,
+customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Workspace Home in the managed pilot
+
+Use a fresh disposable issuer with the v8 administration initializer below.
+On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
+Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
+mapping app keys to distinct HTTPS origins, including the host itself. Use
+only approved staging roots without paths or credentials. Missing origins
+disable those links. Standalone and demo clients retain the local switcher.
+
+The grid opens Home. Each host contributes quick actions and current workspace
+metrics. These stay in the host. The policy service intersects directory apps,
+registered clients, organization switches and individual grants. Linked apps
+also require the member's cross-app switch. Home never needs roster access.
+
+A click checks membership, the current organization and policy revision again.
+The issuer creates a random single-use routing hint with a 90 second lifetime.
+A new launch supersedes the previous hint for the same user and target. The
+target consumes the fragment on the root page before rendering a workspace.
+The anonymous resolver only returns a public sign-in directory key. It cannot
+create a session. A changed revision, suspension or lost grant invalidates
+a pending hint. The destination always uses its own login and local roles.
+
+The organization selector offers the existing public sign-in directory.
+It makes no claim of membership in other organizations. A different selection
+requires confirmation and a new SSO flow. Save work before leaving. Memoire
+signs out its current local session first. Atlas replaces the cookie on success.
+A failed or expired arrival leaves the application shell closed.
+
+For a new host, add its registry entry, identity and policy adapter, approved
+origin and target entry handler. Supply local actions to AppSwitcher. Keep
+launch destinations server-controlled and add reciprocal and denial tests.
 
 ## Administration in isolated staging
 

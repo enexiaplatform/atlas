@@ -48,6 +48,19 @@ alter table enexia_private.policy_sessions enable row level security;
 alter table enexia_private.policy_log enable row level security;
 revoke all on all tables in schema enexia_private from public,anon,authenticated,service_role;
 
+-- A routing hint can only select an entry in the public SSO directory.
+-- It carries no login, entitlement, URL or grant. Only the latest launch for
+-- a member and destination remains pending. Directory removal cascades.
+create table enexia_private.launches (
+  org_id uuid, user_id uuid, source_app text not null, target_app text not null,
+  hint uuid unique not null default gen_random_uuid(), revision integer not null,
+  expires_at timestamptz not null,
+  primary key(org_id,user_id,target_app),
+  foreign key(org_id,user_id) references enexia_private.entitlements on delete cascade
+);
+alter table enexia_private.launches enable row level security;
+revoke all on enexia_private.launches from public, anon, authenticated, service_role;
+
 -- Resolve live membership on every request. An organization grant is an upper
 -- bound and never creates an underlying workspace role.
 create function enexia_private.authority(tenant uuid, person uuid, client text)
@@ -62,6 +75,27 @@ returns jsonb language sql stable security definer set search_path='' as $$
     and client=any(p.apps) and client=any(e.apps)
 $$;
 revoke all on function enexia_private.authority(uuid,uuid,text) from public,anon,authenticated,service_role;
+
+-- Public lookup consumes a hint exactly once. No membership or session
+-- information is returned. Destination login and native authorization remain mandatory.
+create function public.enexia_landing(p_hint uuid, p_app text) returns uuid
+language plpgsql security definer set search_path='' as $$
+declare
+  item enexia_private.launches%rowtype;
+  result uuid;
+begin
+  delete from enexia_private.launches where hint=p_hint and target_app=p_app returning * into item;
+  if not found or item.expires_at<=clock_timestamp() then return null; end if;
+  select p.canonical_id into result from enexia_private.policies p
+    join enexia_private.entitlements e using(org_id)
+    where p.org_id=item.org_id and p.revision=item.revision and e.user_id=item.user_id
+      and e.connected and enexia_private.authority(p.org_id,e.user_id,item.source_app) is not null
+      and enexia_private.authority(p.org_id,e.user_id,p_app) is not null;
+  return result;
+end;
+$$;
+revoke all on function public.enexia_landing(uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.enexia_landing(uuid,text) to anon;
 
 -- Install as the staging PostgREST db-pre-request hook. Ordinary non-SAML
 -- sessions retain their existing permissions. The control RPC validates its
@@ -111,6 +145,7 @@ declare
   revised jsonb;
   object_id text;
   expected int;
+  launch_hint uuid;
   roster jsonb;
   divisions jsonb;
   history jsonb;
@@ -140,7 +175,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -159,6 +194,25 @@ begin
   end if;
   if op='inspect' then return jsonb_build_object('features',rights->'features'); end if;
   if op='access' then return rights; end if;
+  if op in ('workspace','launch') then
+    select array_agg(k.app order by k.app) into choices
+      from enexia_private.policy_clients k
+      join enexia_private.entitlements e using(org_id)
+      where k.org_id=tenant and e.user_id=p_user and k.app=any(pol.apps)
+        and k.app=any(e.apps) and (k.app=p_app or e.connected);
+    if op='workspace' then return rights || jsonb_build_object('apps',choices); end if;
+    choice := p_command->>'target';
+    if choice is null or choice=p_app or not (choice=any(choices))
+       or (p_command->>'revision')::int is distinct from pol.revision then
+      raise exception 'Launch unavailable' using errcode='42501';
+    end if;
+    insert into enexia_private.launches(org_id,user_id,source_app,target_app,revision,expires_at)
+      values(tenant,p_user,p_app,choice,pol.revision,clock_timestamp()+interval '90 seconds')
+      on conflict(org_id,user_id,target_app) do update set source_app=excluded.source_app,
+        revision=excluded.revision,hint=excluded.hint,expires_at=excluded.expires_at
+      returning hint into launch_hint;
+    return jsonb_build_object('hint',launch_hint);
+  end if;
   actor_role := rights->>'role';
   if actor_role not in ('owner','admin','auditor') then
     raise exception 'Administration unavailable' using errcode='42501';

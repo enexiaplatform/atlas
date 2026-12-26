@@ -120,6 +120,7 @@ export async function startPilot({ issuer, organizations, fetchImpl, controlFetc
       ATLAS_ENVIRONMENT: "staging", ATLAS_SUPABASE_URL: issuer,
       ATLAS_SUPABASE_ANON_KEY: "sb_publishable_fixture",
       ENEXIA_SSO_ENABLED: "true", ENEXIA_APP_ORIGIN: origin, ENEXIA_SSO_SECRET: opaque(),
+      ENEXIA_WORKSPACE_ORIGINS: JSON.stringify({ atlas: origin, memoire: "https://memoire-staging.vercel.app" }),
       ENEXIA_EXCHANGE_ENABLED: "true", ENEXIA_WORKFLOWS_ENABLED: "true",
       ENEXIA_ORGANIZATIONS: JSON.stringify(organizations.map(({ userId, ...org }, i) =>
         ({ ...org, localId: teams[i].localId }))),

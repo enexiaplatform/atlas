@@ -192,6 +192,10 @@ export function application(
       let input;
       try { input = command(req.body); }
       catch { fail(400, "Invalid administration request"); }
+      if (input.action === "landing") {
+        try { return res.json(await sso.policy.landing(input.hint)); }
+        catch { fail(403, "Launch unavailable"); }
+      }
       const result = await db.tx(c => auth(c, req, true, input));
       if (!result.policy) fail(403, "Access unavailable");
       res.json(result.policy);

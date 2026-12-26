@@ -38,6 +38,7 @@ export type Workspace = {
   organization_id: string;
 };
 export type Me = {
+  id?: string;
   policy?: import("./enexia/admin").Access;
   activity?: boolean;
   name: string;

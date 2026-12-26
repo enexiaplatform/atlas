@@ -10,13 +10,22 @@ const roles = ['member', 'auditor', 'admin', 'owner'];
 // request. No client command contains a caller, organization or access proof.
 export function command(value) {
   const action = value?.action;
-  if (action === 'access' || action === 'snapshot') {
+  if (action === 'access' || action === 'snapshot' || action === 'workspace') {
     exact(value, ['action']);
+    return value;
+  }
+  if (action === 'landing') {
+    exact(value, ['action', 'hint']);
+    uuid(value.hint);
     return value;
   }
   requireValid(Number.isSafeInteger(value?.revision) && value.revision > 0 && value.revision <= 2147483647);
   const fields = ['action', 'revision'];
-  if (action === 'member') {
+  if (action === 'launch') {
+    exact(value, [...fields, 'target', 'expected']);
+    uuid(value.expected);
+    requireValid(apps.includes(value.target));
+  } else if (action === 'member') {
     exact(value, [...fields, 'id', 'department', 'role', 'active', 'apps', 'connected']);
     uuid(value.id);
     if (value.department !== null) uuid(value.department);
@@ -61,7 +70,24 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       && Buffer.from(key, 'base64url').toString('base64url') === key && !used.has(key));
     used.add(key);
   }
-  return async function request({ organizationId, subject, accessToken, session }, input = { action: 'access' }) {
+  // Only server configuration may supply an origin. Missing entries leave
+  // the corresponding app local. No URL or sign-in identity from the caller.
+  const origins = new Map();
+  for (const [id, value] of Object.entries(JSON.parse(env.ENEXIA_WORKSPACE_ORIGINS || '{}'))) {
+    const url = new URL(value);
+    requireValid(apps.includes(id) && url.protocol === 'https:' && value === url.origin && value !== issuer
+      && (id === app ? value === env.ENEXIA_APP_ORIGIN : value !== env.ENEXIA_APP_ORIGIN)
+      && !Array.from(origins.values()).includes(value));
+    origins.set(id, value);
+  }
+  const directoryItems = Array.from(orgs.values(), ({ id, name }) => ({ id, name }));
+  const linked = (id, target) => origins.has(app) && origins.has(target) && app !== target
+    && organizations.find(org => org.id === id)?.apps.includes(target);
+  async function request({ organizationId, subject, accessToken, session }, input = { action: 'access' }) {
+    if (input.action === 'launch') {
+      requireValid(input.expected === organizationId && linked(organizationId, input.target));
+    }
+    requireValid(input.action !== 'landing');
     const org = orgs.get(organizationId);
     requireValid(org && subject?.startsWith(issuer + '#'));
     const userId = uuid(subject.slice(issuer.length + 1));
@@ -86,12 +112,22 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       status: response.status === 409 ? 409 : 403,
     });
     const data = await response.json();
+    if (input.action === 'launch') {
+      exact(data, ['hint']);
+      return { href: origins.get(input.target) + '/#enexia-home=' + uuid(data.hint) };
+    }
     requireValid(Array.isArray(data?.features) && data.features.every(f => features.includes(f)));
     if (input.action === 'inspect') {
       exact(data, ['features']);
     } else {
       requireValid(roles.includes(data.role) && typeof data.organization === 'string'
         && Number.isSafeInteger(data.revision) && data.revision > 0);
+      if (input.action === 'workspace') {
+        exact(data, ['organization', 'role', 'features', 'revision', 'apps']);
+        requireValid(Array.isArray(data.apps) && data.apps.includes(app) && data.apps.every(id => apps.includes(id)));
+        return { ...data, active: organizationId, organizations: directoryItems,
+          apps: apps.filter(id => id === app || (data.apps.includes(id) && linked(organizationId, id))) };
+      }
       if (['bind', 'access'].includes(input.action)) exact(data, ['organization', 'role', 'features', 'revision']);
       else {
         exact(data, ['actor', 'role', 'organization', 'revision', 'apps', 'features', 'members', 'departments', 'audit']);
@@ -100,5 +136,19 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       }
     }
     return data;
+  }
+  request.landing = async hint => {
+    requireValid(origins.has(app));
+    const response = await send(issuer + '/rest/v1/rpc/enexia_landing', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: apiKey },
+      cache: 'no-store', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(4500), body: JSON.stringify({ p_hint: uuid(hint), p_app: app }),
+    });
+    requireValid(response.ok);
+    const id = uuid(await response.json());
+    const item = directoryItems.find(org => org.id === id);
+    requireValid(item);
+    return item;
   };
+  return request;
 }

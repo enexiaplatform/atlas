@@ -36,3 +36,70 @@ button.enx-trigger:hover { background: #ffffff1c; color: white; }
 .enx-dialog a.enx-row > span:last-child { color: var(--enx-accent); font-size: 20px; }
 .enx-dialog :focus-visible, button.enx-trigger:focus-visible { outline: 3px solid #719fff; outline-offset: 2px; }
 @media print { .enx-dialog, button.enx-trigger { display: none; } }
+
+.enx-dialog.enx-home, .enx-entry {
+  --wine: #732946;
+  --paper: #faf6f7;
+  --ink: #301f2a;
+  --edge: #e8dfe3;
+  color: var(--ink);
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.enx-dialog.enx-home {
+  width: min(540px, 94vw);
+  padding: clamp(16px, 4vw, 28px);
+  max-height: 90dvh;
+  --enx-accent: var(--wine);
+  --enx-ink: var(--ink);
+}
+.enx-home .ex-summary {
+  background: #582139; color: #fff; padding: 18px; border-radius: 14px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px;
+}
+.enx-home .ex-summary span, .enx-entry small {
+  text-transform: uppercase; font: 650 11px/1.6 system-ui; letter-spacing: .12em;
+}
+.enx-home .ex-summary h3 { font: 650 22px/1.25 system-ui; margin: 6px 0; color: white; text-transform: none; }
+.enx-home .ex-summary p { margin: 0; color: #f7e2eb; font-size: 14px; }
+.enx-home .ex-summary strong { font: 600 26px/1 system-ui; text-align: center; }
+.enx-home .ex-summary small { display: block; font: 500 12px/1.6 system-ui; }
+.enx-home > h3, .enx-home .ex-switch label {
+  display: block; font: 650 14px/1.5 system-ui; margin: 20px 0 8px; color: var(--ink); letter-spacing: normal;
+}
+.enx-home .ex-shortcuts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)); gap: 8px; }
+.enx-home .ex-shortcuts button, .enx-home button.enx-row {
+  text-align: left; padding: 12px; cursor: pointer; background: white; color: var(--ink);
+  border: 1px solid var(--edge); border-radius: 12px; min-width: 0; width: 100%; font: inherit;
+}
+.enx-home .ex-shortcuts small { display: block; font: 12px/1.5 system-ui; margin-top: 4px; color: #6d5964; }
+.enx-home .enx-row + .enx-row { margin-top: 6px; }
+.enx-home [aria-current], .enx-home .enx-mark, .enx-home .ex-shortcuts button:hover,
+.enx-home button.enx-row:hover { background: var(--paper); color: var(--wine); }
+.enx-home .ex-switch select {
+  display: block; margin-top: 8px; padding: 10px; border-radius: 9px; border: 1px solid var(--edge);
+  color: var(--ink); background: white; width: 100%; font: 14px system-ui;
+}
+.enx-entry { display: grid; place-items: center; min-height: 100dvh; padding: 16px; background: var(--paper); font: 16px/1.55 system-ui; }
+.enx-entry > div { padding: 28px; width: min(416px,90vw); background: white; border: 1px solid var(--edge); border-radius: 20px; box-sizing: border-box; }
+.enx-entry h1 { margin: 10px 0; font: 650 26px/1.2 system-ui; }
+.enx-entry a { display: block; margin-top: 20px; color: var(--wine); }
+.enx-home .ex-action, .enx-entry button {
+  margin-top: 10px; font: 600 14px/1.5 system-ui; background: var(--wine); color: white; cursor: pointer;
+  border: 0; border-radius: 10px; padding: 10px 16px; max-width: 100%; white-space: normal;
+}
+.enx-home button:disabled, .enx-entry button:disabled { opacity: .65; cursor: wait; }
+.enx-home .ex-shortcuts button { display: block; min-height: 70px; }
+.enx-home .ex-shortcuts strong { display: block; }
+.enx-home .ex-switch p, .enx-home p[role], .enx-entry p { color: #57434f; }
+.enx-entry small { color: var(--wine); }
+.enx-home .ex-summary strong small { color: #f7e2eb; }
+@media (max-width: 495px) {
+  .enx-home .ex-shortcuts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-width: 495px) {
+  .enx-home .ex-summary { padding: 14px; }
+  .enx-home > h3, .enx-home .ex-switch label { margin-top: 14px; }
+  .enx-home .ex-shortcuts button { padding: 9px 11px; min-height: 58px; }
+}

@@ -1,6 +1,8 @@
 import { AdminConsole } from "./enexia/AdminConsole";
 import { Discovery } from "./enexia/Discovery";
 import { ActivityCenter } from "./enexia/ActivityCenter";
+import { WorkspaceEntry } from "./enexia/WorkspaceEntry";
+import { atlasSignIn, resolveHint, takeHint } from "./enexia/workspace";
 import { AppSwitcher } from "./enexia/AppSwitcher";
 import { atlasShell } from "./enexiaContext";
 import { useEffect, useState } from "react";
@@ -167,12 +169,6 @@ function App() {
       .then(async (c) => M(c.signedIn ? await api<Me>("/api/me") : null))
       .catch((e) => E(e.message));
   }, []);
-  if (error)
-    return (
-      <main className="login">
-        <p role="alert">{error}</p>
-      </main>
-    );
   const managed = !!me?.policy;
   useEffect(() => {
     if (!managed) return;
@@ -198,13 +194,19 @@ function App() {
       document.removeEventListener("visibilitychange", check);
     };
   }, [managed]);
+  if (error)
+    return (
+      <main className="login">
+        <p role="alert">{error}</p>
+      </main>
+    );
   if (me === undefined) return <main className="login">Opening Atlas…</main>;
   if (!me) return <Login done={M} />;
   const w = me.workspaces.find((x) => x.id === workspace) || me.workspaces[0];
   if (!w) return <p>No workspace membership.</p>;
   return (
     <Shell
-      key={w.id}
+      key={JSON.stringify([me.organization?.id, w.id, me.id])}
       w={w}
       me={me}
       switchWorkspace={(s) => {
@@ -326,7 +328,17 @@ function Shell({
           <span>
             ENEXIA <b>ATLAS</b>
           </span>
-          <AppSwitcher context={atlasShell(w, pilot)} />
+          <AppSwitcher context={atlasShell(w, pilot)} key={me.policy?.revision}
+            workspace={me.policy ? {
+              switchTo: atlasSignIn,
+              shortcuts: [
+                { name: "Overview", detail: summary ? summary.metrics.total + " assets" : "Workspace metrics",
+                  open: () => go("Overview") },
+                { name: "Library", detail: summary ? summary.metrics.published + " published" : "Browse knowledge",
+                  open: () => go("Knowledge library") },
+                { name: "Research", detail: "Explore sources", open: () => go("Research workspace") },
+              ],
+            } : undefined} />
         </div>
         <label className="workspace">
           <span className="wsicon">
@@ -758,4 +770,7 @@ function Admin({
     </section>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const hint = takeHint(new URL(window.location.href), () => history.replaceState(null, "", "/"));
+const atlasSession = async () => ({ switchTo: atlasSignIn });
+createRoot(document.getElementById("root")!).render(hint === null ? <App /> :
+  <WorkspaceEntry host="atlas" destination={resolveHint("atlas", hint)} session={atlasSession} />);

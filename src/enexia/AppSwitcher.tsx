@@ -1,8 +1,15 @@
+import { WorkspaceHome, type WorkspaceProps } from './WorkspaceHome';
 import { useId, useRef } from 'react';
 import { directory, type ShellContext } from './platform';
 import './switcher.css';
 
-export function AppSwitcher({ context }: { context: ShellContext }) {
+export function AppSwitcher({ context, workspace }: { context: ShellContext; workspace?: WorkspaceProps }) {
+  return workspace && context.identity === 'signed-in'
+    ? <WorkspaceHome context={context} workspace={workspace} />
+    : <LocalSwitcher context={context} />;
+}
+
+function LocalSwitcher({ context }: { context: ShellContext }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const entries = directory(context, import.meta.env.MODE,

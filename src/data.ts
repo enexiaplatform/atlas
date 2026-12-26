@@ -37,6 +37,7 @@ export type Workspace = {
   organization_id: string;
 };
 export type Me = {
+  activity?: boolean;
   name: string;
   organization?: { id: string; name: string };
   workspaces: Workspace[];

@@ -1,3 +1,4 @@
+import { ActivityCenter } from "./enexia/ActivityCenter";
 import { AppSwitcher } from "./enexia/AppSwitcher";
 import { atlasShell } from "./enexiaContext";
 import { useEffect, useState } from "react";
@@ -381,6 +382,10 @@ function Shell({
               placeholder="Search workspace…"
             />
           </form>
+          {me.organization && me.activity && (
+            <ActivityCenter workspaceId={w.id} label={me.organization.name + " · " + w.name}
+              onOpen={open} />
+          )}
         </header>
         <main className="content">
           {error && <p role="alert">{error}</p>}

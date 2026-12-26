@@ -181,6 +181,7 @@ export function application(
         const p = await auth(c, req);
         return {
           ...p,
+          ...(p.organization && exchange ? { activity: true } : {}),
           workspaces: await rows(
             c,
             "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 and ($2::uuid is null or (w.organization_id=$2 and m.role <> 'consumer')) order by w.name",

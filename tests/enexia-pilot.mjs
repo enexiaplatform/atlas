@@ -2,7 +2,7 @@
 import { once } from "node:events";
 import { request } from "node:http";
 import { createIdentity } from "../enexia/identity.mjs";
-import { workflowId } from "../enexia/workflows.mjs";
+import { activityId, workflowId } from "../enexia/workflows.mjs";
 import { application } from "../server/app.mjs";
 import { first, opaque, openDb, provision, scoped } from "../server/db.mjs";
 import { atlasExchange } from "../server/enexia-exchange.mjs";
@@ -54,7 +54,7 @@ async function seedTeam(db, issuer, org) {
   return {
     localId: admin.org, pin,
     route: {
-      organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId],
+      organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId, activityId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
     },
     withdraw: () => write(async (c) => {

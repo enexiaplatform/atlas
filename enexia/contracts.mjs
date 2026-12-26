@@ -1,7 +1,16 @@
 // Strict versioned protocol. Only these operations can be delegated.
 // Adding a registered app to an organization never grants a new operation.
 export const workflowId = 'atlas.reference.review.v1';
+export const activityId = 'atlas.activity.v1';
 export const operations = Object.freeze({
+  activity: Object.freeze({
+    type: 'atlas.activity.list.v1', path: '/api/enexia/v1/activity',
+    from: 'memoire', to: 'atlas', workflow: activityId, validate: activity,
+  }),
+  seen: Object.freeze({
+    type: 'atlas.activity.seen.v1', path: '/api/enexia/v1/seen',
+    from: 'memoire', to: 'atlas', workflow: activityId, validate: activity,
+  }),
   inspect: Object.freeze({
     type: 'atlas.reference.inspect.v1', path: '/api/enexia/v1/inspect',
     from: 'memoire', to: 'atlas', workflow: workflowId, validate: inspection,
@@ -48,7 +57,9 @@ export function operation(name) {
 
 export function validateInput(name, payload) {
   operation(name);
-  exact(payload, name === 'events' ? ['assetId', 'version', 'after'] : ['assetId', 'version']);
+  exact(payload, name === 'events' ? ['assetId', 'version', 'after']
+    : name === 'seen' ? ['assetId', 'version', 'kind'] : ['assetId', 'version']);
+  if (name === 'seen') requireValid(['due', 'expired', 'changed'].includes(payload.kind));
   uuid(payload.assetId);
   revision(payload.version);
   if (name === 'events') sequence(payload.after);
@@ -65,6 +76,28 @@ export function validateRequest(name, request, now) {
     && request.issuedAt <= now + 3 && request.expiresAt > now
     && request.expiresAt > request.issuedAt && request.expiresAt - request.issuedAt <= 30);
   validateInput(name, request.payload);
+}
+
+function timestamp(value) {
+  requireValid(typeof value === 'string' && value.length === 24 && new Date(value).toISOString() === value);
+}
+
+export function activity(data, pin) {
+  exact(data, ['signal', 'releasedAt', 'reads', 'title']);
+  requireValid(data.title === null || (data.signal.status === 'current'
+    && typeof data.title === 'string' && data.title.length <= 240 && data.title.trim().length > 0));
+  inspection(data.signal, pin);
+  timestamp(data.releasedAt);
+  requireValid(Array.isArray(data.reads) && data.reads.length <= 3);
+  const kinds = new Set();
+  for (const receipt of data.reads) {
+    exact(receipt, ['kind', 'at', 'source']);
+    requireValid(['atlas', 'memoire'].includes(receipt.source) && !kinds.has(receipt.kind));
+    validateInput('seen', { assetId: pin.assetId, version: pin.version, kind: receipt.kind });
+    timestamp(receipt.at);
+    kinds.add(receipt.kind);
+  }
+  if (pin.kind) requireValid(kinds.has(pin.kind));
 }
 
 function metadata(data) {

@@ -1,8 +1,11 @@
 // Server-only declarative grants. No caller-provided URL, predicate or executable.
-import { inspection, operations, requireValid, workflowId } from './contracts.mjs';
-export { workflowId };
+import { activity, activityId, inspection, operations, requireValid, workflowId } from './contracts.mjs';
+export { workflowId, activityId };
 
 export const workflows = Object.freeze({
+  [activityId]: Object.freeze({
+    operation: 'activity', source: 'atlas', destination: 'memoire',
+  }),
   [workflowId]: Object.freeze({
     operation: 'inspect', source: 'atlas', destination: 'memoire',
     reviewWindowDays: 7, maxWatches: 5, evaluate: reviewState,
@@ -18,6 +21,7 @@ export function allowedWorkflows(ids = [], enabled, app) {
     requireValid(op.workflow === id && op.from === def.destination && op.to === def.source
       && (app === op.from || app === op.to));
   }
+  if (ids.includes(activityId)) requireValid(ids.includes(workflowId));
   return new Set(enabled === true ? ids : []);
 }
 
@@ -32,4 +36,14 @@ export function reviewState(data, version) {
   const today = Math.floor(Date.now() / day);
   const due = reviewDate !== null && Date.parse(reviewDate) / day <= today + workflows[workflowId].reviewWindowDays;
   return { state: due ? 'due' : 'watching', reviewDate };
+}
+
+/** Same privacy projection for local sessions and remote readers. */
+export function activityItem({ workspaceId, assetId, version }, data) {
+  activity(data, { assetId, version });
+  const { state, reviewDate } = reviewState(data.signal, version);
+  return {
+    workspaceId, assetId, version, state, reviewDate, title: data.title, releasedAt: data.releasedAt,
+    changedAt: data.signal.event?.occurredAt ?? null, reads: data.reads,
+  };
 }

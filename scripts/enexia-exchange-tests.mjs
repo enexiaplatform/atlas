@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fixture } from './enexia-idp-fixture.mjs';
 import { createExchange } from '../enexia/exchange.mjs';
-import { operations, workflowId } from '../enexia/contracts.mjs';
+import { activityId, operations, workflowId } from '../enexia/contracts.mjs';
 
 const key = () => randomBytes(32).toString('base64url');
 const metadata = { title: 'Report', domain: 'Lab', assetType: 'Study', evidenceCount: 2, reviewDate: null };
@@ -17,7 +17,7 @@ function pair() {
   const session = { userId, subject: issuer + '#' + userId, organizationId: org.id,
     providerId: org.providerId, expiresAt: Math.floor(Date.now() / 1000) + 600 };
   const pin = { workspaceId: randomUUID(), assetId: randomUUID(), version: 3 };
-  const route = { workflows: [workflowId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
+  const route = { workflows: [workflowId, activityId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
     consumerId: randomUUID(), secret: key() };
   const server = createExchange({ app: 'atlas', workflowsEnabled: true, origin: route.atlasOrigin,
     issuer, organizations: [{ ...org, localId }], routes: [route] });
@@ -50,7 +50,10 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
     const { session, pin, server, config, localId } = pair();
     const api = doc.paths[op.path].post;
     assert.equal(api.operationId, name);
-    const data = name === 'inspect' ? { status: 'invalidated', event }
+    const data = op.workflow === activityId ? {
+      title: null, releasedAt: '2025-01-01T00:00:00.000Z', signal: { status: 'invalidated', event },
+      reads: [{ kind: 'changed', at: event.occurredAt, source: 'memoire' }],
+    } : name === 'inspect' ? { status: 'invalidated', event }
       : name === 'events' ? invalidations : metadata;
     const client = createExchange({ ...config, fetchImpl: async (url, options) => {
       assert.equal(url, config.routes[0].atlasOrigin + op.path);
@@ -68,7 +71,8 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
       shape(api.responses['200'].content['application/json'].schema, response);
       return Response.json(response);
     } });
-    const input = name === 'events' ? { ...pin, after: '9007199254740994' } : pin;
+    const input = name === 'events' ? { ...pin, after: '9007199254740994' }
+      : name === 'seen' ? { ...pin, kind: 'changed' } : pin;
     assert.deepEqual(await client.call(name, { ...session, accessToken: 'private-token' }, input), data);
   }
 });
@@ -158,4 +162,22 @@ test('cursor stays lossless and no empty page skips a withdrawal', () => {
   assert.throws(() => respond(invalidations));
   assert.throws(() => respond({ events: [], next: '9007199254740996' }));
   assert.ok(respond({ events: [], next: event.seq }));
+});
+
+test('read receipts are grant-bound, unique, and cannot carry private fields or fabricated sources', () => {
+  const { session, pin, client, server, config } = pair();
+  const limited = createExchange({ ...config, routes: [{ ...config.routes[0], workflows: [workflowId] }] });
+  assert.throws(() => limited.prepare('activity', session, pin));
+  assert.throws(() => limited.prepare('seen', session, { ...pin, kind: 'changed' }));
+  for (const input of [{ ...pin, kind: 'watching' }, { ...pin, kind: 'changed', source: 'atlas' }])
+    assert.throws(() => client.prepare('seen', session, input));
+  const { body, headers } = client.prepare('seen', session, { ...pin, kind: 'changed' });
+  const r = { kind: 'changed', at: event.occurredAt, source: 'atlas' };
+  for (const reads of [[], [r, r], [{ ...r, kind: 'expired' }], [{ ...r, user: 'other' }],
+    [{ ...r, source: 'helm' }], [{ ...r, at: 'invalid' }]]) {
+    const { request } = server.verify('seen', body, headers);
+    assert.throws(() => server.respond(request, {
+      signal: { status: 'invalidated', event }, title: null, releasedAt: event.occurredAt, reads,
+    }));
+  }
 });

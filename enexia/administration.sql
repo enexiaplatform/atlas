@@ -102,7 +102,7 @@ declare
   actor_role text;
   subject_id uuid;
   dept uuid;
-  current_role text;
+  subject_role text;
   next_role text;
   label_value text;
   choice text;
@@ -124,6 +124,7 @@ begin
      or octet_length(p_command::text)>2048 then
     raise exception 'Access unavailable' using errcode='42501';
   end if;
+  if p_app not in ('memoire','atlas') then raise exception 'Unregistered authority' using errcode='42501'; end if;
   if p_app='memoire' or op='bind' then
     if auth.uid() is distinct from p_user or claims->>'role' is distinct from 'authenticated'
        or claims->>'is_anonymous'='true' or jsonb_typeof(claims->'amr') is distinct from 'array'
@@ -208,12 +209,12 @@ begin
       select coalesce(e.role,'member'), jsonb_build_object('role',coalesce(e.role,'member'),
         'active',coalesce(e.active,false),'department',e.department,
         'apps',coalesce(e.apps,'{}'::text[]),'connected',coalesce(e.connected,false))
-        into current_role,prior
+        into subject_role,prior
         from public.organization_memberships m left join enexia_private.entitlements e using(org_id,user_id)
         where m.org_id=tenant and m.user_id=subject_id and btrim(m.role::text)<>'' for share of m;
-      if not found or subject_id=p_user or current_role='owner' or next_role is null
+      if not found or subject_id=p_user or subject_role='owner' or next_role is null
          or next_role not in ('member','auditor','admin')
-         or (actor_role='admin' and (current_role<>'member' or next_role<>'member'))
+         or (actor_role='admin' and (subject_role<>'member' or next_role<>'member'))
          or (dept is not null and not exists(select 1 from enexia_private.departments where org_id=tenant and id=dept))
          or jsonb_typeof(p_command->'apps') is distinct from 'array'
          or jsonb_typeof(p_command->'active') is distinct from 'boolean'

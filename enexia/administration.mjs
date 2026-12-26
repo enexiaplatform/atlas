@@ -46,7 +46,7 @@ export function permits(rights, feature) {
 
 export function policyClient({ env, app, issuer, apiKey, organizations, send = fetch }) {
   if (env.ENEXIA_ADMIN_ENABLED === undefined || env.ENEXIA_ADMIN_ENABLED === 'false') return null;
-  requireValid(env.ENEXIA_ADMIN_ENABLED === 'true' && env.ENEXIA_SSO_ENABLED === 'true'
+  requireValid(apps.includes(app) && env.ENEXIA_ADMIN_ENABLED === 'true' && env.ENEXIA_SSO_ENABLED === 'true'
     && (app === 'atlas' ? env.ATLAS_ENVIRONMENT === 'staging' : env.VERCEL_ENV === 'preview')
     && new URL(issuer).origin === issuer && issuer.startsWith('https://'));
   const orgs = directory(app, organizations);

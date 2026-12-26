@@ -1,3 +1,4 @@
+import { AdminConsole } from "./enexia/AdminConsole";
 import { Discovery } from "./enexia/Discovery";
 import { ActivityCenter } from "./enexia/ActivityCenter";
 import { AppSwitcher } from "./enexia/AppSwitcher";
@@ -172,6 +173,31 @@ function App() {
         <p role="alert">{error}</p>
       </main>
     );
+  const managed = !!me?.policy;
+  useEffect(() => {
+    if (!managed) return;
+    let live = true;
+    let busy = false;
+    const check = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const updated = await api<Me>("/api/me");
+        if (live) M(updated);
+      } catch {
+        if (live) M(null);
+      } finally { busy = false; }
+    };
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [managed]);
   if (me === undefined) return <main className="login">Opening Atlas…</main>;
   if (!me) return <Login done={M} />;
   const w = me.workspaces.find((x) => x.id === workspace) || me.workspaces[0];
@@ -385,6 +411,9 @@ function Shell({
               placeholder="Search workspace…"
             />
           </form>
+          {me.policy && me.policy.role !== "member" && (
+            <AdminConsole host="atlas" key={me.policy.role} />
+          )}
           {me.organization && w.discovery && (
             <Discovery host="atlas" initial={searchText} onAsset={open}
               scopes={[{ id: w.id, name: me.organization.name + " · " + w.name }]} />

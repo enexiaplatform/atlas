@@ -1,3 +1,4 @@
+import { command, permits } from "../enexia/administration.mjs";
 import { mountExchange } from "./enexia-exchange.mjs";
 import { clearTransaction, mountSso, sessionOrganization } from "./enexia-sso.mjs";
 import { ingressAddress } from "./ingress.mjs";
@@ -69,7 +70,7 @@ export function application(
         .split(/;\s*/)
         .find((x) => x.startsWith("atlas_session=")) || "",
     )?.[1];
-  async function auth(c, req, cookieOnly = false) {
+  async function auth(c, req, cookieOnly = false, control) {
     const bearer = !cookieOnly && req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
     const token = bearer || sessionId(req);
     if (!token) fail(401, "Sign in to Atlas");
@@ -86,7 +87,14 @@ export function application(
     // An SSO cookie can never become an unrestricted session on rollback.
     if (!bearer && token.startsWith("e1.")) {
       const organization = await sessionOrganization(c, sso, token, p);
-      return { id, name, kind, organization };
+      if (!sso.policy) return { id, name, kind, organization };
+      try {
+        const policy = await sso.policy({ organizationId: organization.id, subject: p.subject, session: token }, control);
+        return { id, name, kind, organization: { ...organization, name: policy.organization }, policy };
+      } catch (error) {
+        if (control && error.status === 409) fail(409, "Refresh administration");
+        fail(control ? 403 : 401, "Organization access unavailable");
+      }
     }
     if (sso && !(bearer && kind === "consumer")) fail(401, "Use Enexia sign-in");
     return { id, name, kind };
@@ -175,18 +183,32 @@ export function application(
     if (sso) clearTransaction(res);
     res.clearCookie("atlas_session", { path: "/api" }).json({ ok: true });
   });
+  if (sso?.policy) {
+    app.post("/api/enexia/admin", async (req, res) => {
+      if (req.headers.origin !== sso.origin || req.headers.host !== new URL(sso.origin).host ||
+          req.headers.authorization !== undefined || !req.is("application/json") || Object.keys(req.query).length ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
+        fail(403, "Invalid administration request");
+      let input;
+      try { input = command(req.body); }
+      catch { fail(400, "Invalid administration request"); }
+      const result = await db.tx(c => auth(c, req, true, input));
+      if (!result.policy) fail(403, "Access unavailable");
+      res.json(result.policy);
+    });
+  }
   app.get("/api/me", async (req, res) =>
     res.json(
       await db.tx(async (c) => {
         const p = await auth(c, req);
         return {
           ...p,
-          ...(p.organization && exchange ? { activity: true } : {}),
+          ...(p.organization && exchange && permits(p.policy, "activity") ? { activity: true } : {}),
           workspaces: (await rows(
             c,
             "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 and ($2::uuid is null or (w.organization_id=$2 and m.role <> 'consumer')) order by w.name",
             [p.id, p.organization ? sso.localId(p.organization.id) : null],
-          )).map(w => p.organization && exchange?.discovery?.enabled(p.organization.id, w.id)
+          )).map(w => p.organization && permits(p.policy, "discovery") && exchange?.discovery?.enabled(p.organization.id, w.id)
             ? { ...w, discovery: true } : w),
         };
       }),

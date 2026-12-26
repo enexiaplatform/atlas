@@ -1,3 +1,4 @@
+import { permits } from "../enexia/administration.mjs";
 import express from "express";
 import { exact, results, uuid, validateInput } from "../enexia/contracts.mjs";
 import { fail, first, rows } from "./db.mjs";
@@ -91,7 +92,7 @@ export function mountDiscovery(app, db, auth, sso, exchange, scopePerson) {
     const authorize = async c => {
       const p = await auth(c, req, true);
       const organizationId = p.organization?.id;
-      if (p.kind !== "person" || !organizationId || !exchange.discovery.enabled(organizationId, workspaceId))
+      if (p.kind !== "person" || !organizationId || !permits(p.policy, "discovery") || !exchange.discovery.enabled(organizationId, workspaceId))
         unavailable();
       const grant = exchange.searchRoute(organizationId, workspaceId);
       if (!grant || grant.localId !== sso.localId(organizationId)) unavailable();

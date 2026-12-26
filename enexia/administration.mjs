@@ -1,0 +1,104 @@
+import { createHmac } from 'node:crypto';
+import { exact, requireValid, uuid } from './contracts.mjs';
+import { directory } from './identity.mjs';
+
+const apps = ['memoire', 'atlas'];
+const features = ['references', 'automation', 'activity', 'discovery'];
+const roles = ['member', 'auditor', 'admin', 'owner'];
+
+// Only the server may bind a session, select a provider, or inspect a delegated
+// request. No client command contains a caller, organization or access proof.
+export function command(value) {
+  const action = value?.action;
+  if (action === 'access' || action === 'snapshot') {
+    exact(value, ['action']);
+    return value;
+  }
+  requireValid(Number.isSafeInteger(value?.revision) && value.revision > 0 && value.revision <= 2147483647);
+  const fields = ['action', 'revision'];
+  if (action === 'member') {
+    exact(value, [...fields, 'id', 'department', 'role', 'active', 'apps', 'connected']);
+    uuid(value.id);
+    if (value.department !== null) uuid(value.department);
+    requireValid(roles.slice(0, 3).includes(value.role) && typeof value.active === 'boolean'
+      && typeof value.connected === 'boolean' && Array.isArray(value.apps)
+      && new Set(value.apps).size === value.apps.length && value.apps.every(a => apps.includes(a)));
+  } else if (action === 'toggle') {
+    exact(value, [...fields, 'key', 'enabled']);
+    requireValid([...apps, ...features].includes(value.key) && typeof value.enabled === 'boolean');
+  } else if (action === 'rename' || action === 'department') {
+    exact(value, [...fields, 'name']);
+    requireValid(typeof value.name === 'string' && value.name.trim() === value.name && value.name.length
+      && value.name.length <= 80 && !/[\p{Cc}\p{Cf}]/u.test(value.name));
+  } else {
+    requireValid(action === 'removeDepartment');
+    exact(value, [...fields, 'id']);
+    uuid(value.id);
+  }
+  return value;
+}
+
+export function permits(rights, feature) {
+  if (!rights) return true; // Legacy host with the management gate disabled.
+  return features.includes(feature) && rights.features.includes(feature)
+    && (feature !== 'activity' || rights.features.includes('automation'));
+}
+
+export function policyClient({ env, app, issuer, apiKey, organizations, send = fetch }) {
+  if (env.ENEXIA_ADMIN_ENABLED === undefined || env.ENEXIA_ADMIN_ENABLED === 'false') return null;
+  requireValid(env.ENEXIA_ADMIN_ENABLED === 'true' && env.ENEXIA_SSO_ENABLED === 'true'
+    && (app === 'atlas' ? env.ATLAS_ENVIRONMENT === 'staging' : env.VERCEL_ENV === 'preview')
+    && new URL(issuer).origin === issuer && issuer.startsWith('https://'));
+  const orgs = directory(app, organizations);
+  const keys = JSON.parse(env.ENEXIA_ADMIN_KEYS);
+  const used = new Set([env.ENEXIA_SSO_SECRET, apiKey,
+    ...Object.values(JSON.parse(env.ENEXIA_WORKFLOW_STORE_KEYS || '{}')),
+    ...Object.values(JSON.parse(env.ATLAS_DISCOVERY_KEYS || '{}')),
+    ...JSON.parse(env.ENEXIA_EXCHANGE_ROUTES || '[]').flatMap(r => [r.secret, r.consumerKey])]);
+  for (const id of orgs.keys()) {
+    const key = keys[id];
+    requireValid(typeof key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(key)
+      && Buffer.from(key, 'base64url').toString('base64url') === key && !used.has(key));
+    used.add(key);
+  }
+  return async function request({ organizationId, subject, accessToken, session }, input = { action: 'access' }) {
+    const org = orgs.get(organizationId);
+    requireValid(org && subject?.startsWith(issuer + '#'));
+    const userId = uuid(subject.slice(issuer.length + 1));
+    const key = keys[organizationId];
+    const headers = { 'Content-Type': 'application/json', apikey: apiKey, 'x-enexia-control': key };
+    if (app === 'memoire' || input.action === 'bind') {
+      requireValid(accessToken);
+      headers.Authorization = 'Bearer ' + accessToken;
+    }
+    if (app === 'atlas' && input.action !== 'inspect') {
+      requireValid(typeof session === 'string' && session.startsWith('e1.'));
+      headers['x-enexia-ticket'] = createHmac('sha256', Buffer.from(key, 'base64url'))
+        .update('enexia.control.v1\n' + session).digest('base64url');
+    }
+    const response = await send(issuer + '/rest/v1/rpc/enexia_control', {
+      method: 'POST', cache: 'no-store', redirect: 'error', credentials: 'omit',
+      headers, referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(4500),
+      body: JSON.stringify({ p_organization: organizationId, p_provider: org.providerId,
+        p_app: app, p_user: userId, p_command: input }),
+    });
+    if (!response.ok) throw Object.assign(Error('Administration unavailable'), {
+      status: response.status === 409 ? 409 : 403,
+    });
+    const data = await response.json();
+    requireValid(Array.isArray(data?.features) && data.features.every(f => features.includes(f)));
+    if (input.action === 'inspect') {
+      exact(data, ['features']);
+    } else {
+      requireValid(roles.includes(data.role) && typeof data.organization === 'string'
+        && Number.isSafeInteger(data.revision) && data.revision > 0);
+      if (['bind', 'access'].includes(input.action)) exact(data, ['organization', 'role', 'features', 'revision']);
+      else {
+        exact(data, ['actor', 'role', 'organization', 'revision', 'apps', 'features', 'members', 'departments', 'audit']);
+        requireValid(data.actor === userId && data.role !== 'member'
+          && [data.apps, data.members, data.departments, data.audit].every(Array.isArray));
+      }
+    }
+    return data;
+  };
+}

@@ -1,4 +1,4 @@
-# Enexia v6 · unified search and knowledge discovery
+# Enexia v7 · organization administration and access control
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,48 @@ checks, domain model and deployment. The app switcher sees only a display
 label, session mode, current app and allowed destinations. Do not put IDs,
 customer content, credentials or role decisions in launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Administration in isolated staging
+
+The SAML issuer owns one policy per organization. Both hosts operate on the same
+revision. The directory supplies existing identities. Owners grant access to
+those identities and cannot create a new identity, modify themselves, or edit
+another owner. Administrators can edit ordinary members and departments.
+Auditors can inspect the console. Members have no console access. The role in
+this console never replaces Atlas workspace roles or Memoire ownership rules.
+
+Install `enexia/administration.sql` once in the isolated issuer database after
+the membership and watch schemas. Require a unique (org_id,user_id) pair in
+public.organization_memberships. Provision enexia_private.policies with the
+issuer's local org_id, the shared canonical_id, label and permitted features.
+The feature keys are references, automation, activity and discovery. Seed
+entitlements for at least one active owner with both apps. Unassigned members
+have no access. Directory provisioning and owner recovery stay out of band.
+Use a fresh random 32-byte base64url secret per application and organization.
+Insert only the SHA-256 digest of each encoded string in policy_clients. Configure
+each server's ENEXIA_ADMIN_KEYS as its own canonical organization ID to secret
+map. Enable ENEXIA_ADMIN_ENABLED=true on both staging servers with SSO enabled.
+Never put credentials in Vite variables, URLs, logs or client storage.
+
+Configure the staging PostgREST db-pre-request hook as public.enexia_pre_request
+or call it from the existing hook. This guards Memoire data calls under enrolled
+SAML providers. Preserve existing RLS. Native non-SAML accounts, service jobs,
+offline copies and other storage services remain independently governed.
+Use the hook and both server gates together. Do not roll back a server gate in
+isolation. The isolated CI fixture installs the hook and uses synthetic identities.
+
+An Atlas callback binds a short-lived proof to the verified SAML identity
+before discarding issuer tokens. Subsequent console requests need a live local
+session, the scoped client key and the bound proof. Signed service requests
+can inspect feature grants but cannot edit policy. Memoire uses the login's
+own JWT and checks the directory again. Suspension invalidates Atlas proofs.
+All session checks are live. The interface refreshes on focus and at intervals.
+Audit history stores each successful mutation in the same transaction, shows
+the latest 50, and has no browser write path. A stale revision must be refreshed.
+
+To add an app, register the host and its own client key, extend the app
+allowlists in administration.sql, administration.mjs and platform.ts, bind
+the app's own sessions, and verify denied access before enabling any grants.
 
 ## Search in staging
 

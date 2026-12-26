@@ -1,3 +1,4 @@
+import { permits } from "../enexia/administration.mjs";
 import { discoveryProvider, discover, mountDiscovery } from "./discovery.mjs";
 import express from "express";
 import { createExchange } from "../enexia/exchange.mjs";
@@ -25,12 +26,20 @@ function unavailable() {
   fail(404, "Reference unavailable");
 }
 
-async function authorize(c, auth, req, sso, verified) {
+async function authorize(c, auth, req, sso, verified, operation) {
   const { request, consumerId, subject, localOrganizationId } = verified;
   const service = await auth(c, req);
   if (service.kind !== "consumer" || service.id !== consumerId ||
       sso.localId(request.organizationId) !== localOrganizationId) unavailable();
 
+  if (sso.policy) {
+    const feature = { resolve: "references", events: "references", inspect: "automation",
+      seen: "activity", activity: "activity", search: "discovery" }[operation];
+    try {
+      const rights = await sso.policy({ organizationId: request.organizationId, subject }, { action: "inspect" });
+      if (!permits(rights, feature)) unavailable();
+    } catch { unavailable(); }
+  }
   await scopePerson(c, subject, request.workspaceId, localOrganizationId, service.id);
   return { subject, organizationId: request.organizationId };
 }
@@ -176,7 +185,7 @@ function inboxRoute(app, db, auth, sso, exchange, host) {
     } catch { fail(400, "Invalid inbox request"); }
     const result = await db.tx(async (c) => {
       const p = await auth(c, req, true);
-      if (!p.organization || p.kind !== "person" ||
+      if (!p.organization || p.kind !== "person" || !permits(p.policy, "activity") ||
           !exchange.centerEnabled(p.organization.id, workspaceId)) unavailable();
       const role = await scoped(c, p.id, workspaceId);
       const org = await first(c, "select organization_id from atlas.workspace_context()");
@@ -217,7 +226,7 @@ export function mountExchange(app, db, auth, sso, exchange) {
       } catch {
         fail(403, "Invalid exchange request");
       }
-      const check = c => authorize(c, auth, req, sso, verified);
+      const check = c => authorize(c, auth, req, sso, verified, operation);
       const { workspaceId, payload } = verified.request;
       const data = operation === "search"
         ? await discover(db, exchange, check, workspaceId, payload.query)

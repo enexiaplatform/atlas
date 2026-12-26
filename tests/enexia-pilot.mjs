@@ -53,7 +53,7 @@ async function seedTeam(db, issuer, org) {
     await c.query("delete from memberships where workspace_id=$1 and principal_id=$2", [workspaceId, id]);
   });
   return {
-    localId: admin.org, pin, searchKey: opaque(),
+    localId: admin.org, pin, searchKey: opaque(), controlKey: opaque(),
     route: {
       organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
@@ -103,7 +103,7 @@ function loopback(server) {
   };
 }
 
-export async function startPilot({ issuer, organizations, fetchImpl, searchFetch = async () => Response.json([]) }) {
+export async function startPilot({ issuer, organizations, fetchImpl, controlFetch, searchFetch = async () => Response.json([]) }) {
   if (typeof fetchImpl !== "function" || fetchImpl === globalThis.fetch)
     throw Error("An offline identity fixture is required");
   const db = await openDb(); // PGlite in memory. migrate() resolves SQL relative to server/db.mjs.
@@ -123,10 +123,12 @@ export async function startPilot({ issuer, organizations, fetchImpl, searchFetch
       ENEXIA_EXCHANGE_ENABLED: "true", ENEXIA_WORKFLOWS_ENABLED: "true",
       ENEXIA_ORGANIZATIONS: JSON.stringify(organizations.map(({ userId, ...org }, i) =>
         ({ ...org, localId: teams[i].localId }))),
+      ...(controlFetch ? { ENEXIA_ADMIN_ENABLED: "true",
+        ENEXIA_ADMIN_KEYS: JSON.stringify(Object.fromEntries(teams.map(t => [t.route.organizationId, t.controlKey]))) } : {}),
       ATLAS_DISCOVERY_KEYS: JSON.stringify(Object.fromEntries(teams.map(t => [t.pin.workspaceId, t.searchKey]))),
       ENEXIA_EXCHANGE_ROUTES: JSON.stringify(teams.map(({ route: { consumerKey, ...route } }) => route)),
     };
-    const sso = atlasIdentity(env, (config) => createIdentity({ ...config, fetchImpl }));
+    const sso = atlasIdentity(env, (config) => createIdentity({ ...config, fetchImpl }), controlFetch);
     server = application(db, { sso, exchange: atlasExchange(env, searchFetch) }).listen(0, "127.0.0.1");
     await once(server, "listening");
     return { origin, teams, send: loopback(server), close };

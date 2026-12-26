@@ -1,20 +1,23 @@
 {
-  "version": "4.0.0",
+  "version": "5.0.0",
   "files": {
-    "src/enexia/platform.ts": "25f22657f7b7e4d970582b0b87c08855e34e947f04099911ea1541fd84368cb7",
+    "src/enexia/ActivityCenter.tsx": "e832c907d65f8d7e10f609a0f8b5477c752e9d2001ba11c74562971e8d54802f",
+    "src/enexia/activity.ts": "227ecfe4816d8413f9fa76d595d9a78ab3db9e2e11d2009d3c4a9c45ce58bb39",
+    "src/enexia/activity.css": "35173dd876d4d128f69e0ba1d8d0a21e5335f1af2231d4f9fe8fc6533f2f79f7",
+    "src/enexia/platform.ts": "ce5d702c81e392f5d3f228639e0ca61d256aeb6b7a55e1c779a5ec64ee2691c6",
     "src/enexia/AppSwitcher.tsx": "49a87ba74c1a149e2bd6363573271df534b09214bba748e7e9738732e47f9971",
     "src/enexia/switcher.css": "8ff8612a0952ee9115caea270b1e1a4a2339741054a5a807173cdadb8696bfc5",
-    "scripts/enexia-contract.mjs": "89230731cd62b56127b801eadf48d2abafbb93aa9f6fd3a60896f8b50c36ee50",
-    "scripts/enexia-release.mjs": "30b109c9db914b6298e9791a42ec4f895e850d97744d928c2a1eba7e3ee68d6d",
+    "scripts/enexia-contract.mjs": "e01bfad9f0e11d2d66ce97612b30873b0893049ee5e628c0ad839da34f598e8c",
+    "scripts/enexia-release.mjs": "dab4bb8107f8072641f3456823897afe3f84b5c24a12fee6d72603a1fd469f36",
     "scripts/enexia-browser.mjs": "a8cc5ab7d74c58fc3bed36240c85d90fe1bf0213585036144dacf355c1fbc477",
     "enexia/identity.mjs": "2dde61f2779295fcd3b959a0afc39a03afba2c5526f738ac73d691a95aa1b87d",
     "scripts/enexia-idp-fixture.mjs": "f963e5b1928ba059e71885f4f85e366ffe5b38d1173d99d2326a3adea40c11f5",
     "scripts/enexia-identity-tests.mjs": "db1db998ca4dee253d2c16f174d8d0414bebf547e4dd38abec89892303699134",
-    "enexia/contracts.mjs": "6a5e9bff0f5276c95b955e1af6a68fb3dff3366e373c4e624ab86147b230fd34",
-    "enexia/exchange.mjs": "065e1b097b94edc3f02b6d276cb4d126f84cc86cd315830f0751096eb674df9a",
-    "enexia/openapi.json": "728807870b208d06f257d1ff8f439f105f883f5841c4199b813a7f83fca8656a",
-    "scripts/enexia-exchange-tests.mjs": "235e7a368cbf0a780a331e5ab5b31d2477e0e317118f34c6f547d190a497fd98",
-    "enexia/workflows.mjs": "ac97baee37af0ca771aa7762df7a4df15c7d6f4d61b09c229c2a7e41ca6f6c6b",
+    "enexia/contracts.mjs": "c9a660b4ee104457397e97f25d5f9ddaaf517a5aa32e351482a97c8a9b840aaa",
+    "enexia/exchange.mjs": "447fddb8047f25b224f79f040a7e582e42cbf4640253dd2573aba2964f775793",
+    "enexia/openapi.json": "03c945f5f32b9e4544142d51f7e1321b0acf602c62ba650268ed4620285fce81",
+    "scripts/enexia-exchange-tests.mjs": "698a1312e9e306822e2705172b0169be009aad4fc79f22c306eb78245b4bc270",
+    "enexia/workflows.mjs": "a0578dcd39bd5e35a891064f86fb8257ad75f04976ce9a69110bec06f23d2fc2",
     "scripts/enexia-workflow-tests.mjs": "95ac4db0bf4807ba778ebd05505c2c373a513689e8e43221d886a91d6ad487c9"
   }
 }

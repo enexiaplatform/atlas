@@ -51,12 +51,49 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   assert.equal((await send(foreign.url, {
     method: "POST", headers: foreign.headers, body: JSON.stringify(foreign.body),
   })).status, 404);
+  const inbox = (body = { action: "inbox", workspaceId: a.pin.workspaceId }) =>
+    send(origin + "/api/enexia/inbox", {
+      method: "POST", headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const feed = async () => {
+    const response = await inbox();
+    assert.equal(response.status, 200);
+    return (await response.json()).items;
+  };
+  assert.equal((await inbox({ action: "inbox", workspaceId: b.pin.workspaceId })).status, 404);
+  assert.equal((await inbox({ action: "read", ...a.pin, kind: "due", principalId: bob.userId })).status, 400);
+  assert.equal((await inbox({ action: "read", ...b.pin, kind: "due" })).status, 404);
+  const [notice] = await feed();
+  assert.equal(notice.state, "due");
+  assert.deepEqual(notice.reads, []);
+  assert.ok(notice.title);
+  const read = () => client.call("seen", alice, { ...a.pin, kind: "due" });
+  const receipt = await read();
+  assert.equal(receipt.reads.length, 1);
+  assert.equal(receipt.reads[0].source, "memoire");
+  assert.deepEqual((await read()).reads, receipt.reads);
+  assert.deepEqual((await feed())[0].reads, receipt.reads);
+  assert.deepEqual((await client.call("activity", bob, b.pin)).reads, []);
   await a.withdraw();
+  const [changed] = await feed();
+  assert.equal(changed.state, "changed");
+  assert.equal(changed.title, null);
+  assert.equal(changed.reads.some(r => r.kind === "changed"), false);
+  assert.equal((await inbox({ action: "read", ...a.pin, kind: "due" })).status, 409);
+  assert.equal((await inbox({ action: "read", ...a.pin, kind: "changed" })).status, 200);
+  const history = await client.call("activity", alice, a.pin);
+  assert.equal(history.title, null);
+  assert.equal(history.reads.find(r => r.kind === "changed").source, "atlas");
   assert.equal((await client.call("inspect", alice, a.pin)).status, "invalidated");
   await a.revokePerson();
+  assert.equal((await inbox()).status, 401);
+  await assert.rejects(client.call("activity", alice, a.pin));
+  await assert.rejects(client.call("seen", alice, { ...a.pin, kind: "changed" }));
   assert.equal((await me()).status, 401);
   await assert.rejects(client.call("inspect", alice, a.pin));
   assert.equal((await client.call("inspect", bob, b.pin)).status, "current");
   await b.revokeConsumer();
+  await assert.rejects(client.call("activity", bob, b.pin));
   await assert.rejects(client.call("inspect", bob, b.pin));
 });

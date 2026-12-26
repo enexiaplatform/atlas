@@ -52,6 +52,7 @@ export async function openDb({ directory, connectionString, backup } = {}) {
           ["002_provenance.sql", "search_documents"],
           ["003_workspace.sql", "workspace_admins"],
           ["004_workspace_tools.sql", "workspace_templates"],
+          ["005_activity.sql", "enexia_reads"],
         ]) {
           if (
             (

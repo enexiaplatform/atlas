@@ -1,12 +1,41 @@
-# Enexia v4 · organization-scoped workflows and automation
+# Enexia v5 · notifications and activity
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
 Each host owns its own src/enexiaContext.ts adapter, sign-in, data scope, role
-checks, domain model and deployment. Shared components see only a display
+checks, domain model and deployment. The app switcher sees only a display
 label, session mode, current app and allowed destinations. Do not put IDs,
 customer content, credentials or role decisions in launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Activity center in staging
+
+Enable the existing SSO, exchange and review workflow prerequisites. Migrate Atlas
+through 005_activity.sql. On both servers explicitly add `atlas.activity.v1`
+alongside `atlas.reference.review.v1` in the chosen workspace route's workflows.
+Remove the activity grant to disable the center without deleting watches.
+No production activation, email, push delivery or background worker is included.
+
+The Atlas session endpoint lists the latest 30 eligible releases in the selected
+workspace. Memoire uses its own bearer only at its same-origin adapter, loading
+up to five personal watches from the active organization. Its signed requests
+operate on one release at a time. The server checks both live memberships.
+An unavailable watch contributes no identifiers, receipt or title. The center
+refreshes on focus, on demand and every minute while visible. A title is shown
+only for a current version. Dates follow UTC.
+
+A notification is due within seven days, overdue after the review date, or
+changed on the first invalidation. Marking it read inserts one personal receipt
+under the Atlas principal and workspace for that version and state. The first
+reader app and time survive retries. Read status never stops a watch or
+approves a review. A new state requires a separate acknowledgment. The timeline
+shows publication, first change and the current user's receipts for the visible
+set. It is a bounded working view. Source audit history stays in its owner app.
+
+To integrate another app, register its identity and explicit route operation,
+validate the signed input and output, and map authorized events to the shared
+view model. Extend the source allowlists, SQL constraint and parity tests before
+granting the app access. Never accept a client-supplied actor or receipt source.
 
 ## Identity in staging
 

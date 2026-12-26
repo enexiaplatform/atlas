@@ -1,7 +1,7 @@
 // Server-only transport. The host resolves the login and checks database membership.
 // A signed read delegates no writes. The target must separately authorize both principals.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { workflowId, allowedWorkflows } from './workflows.mjs';
+import { activityId, workflowId, allowedWorkflows } from './workflows.mjs';
 import { directory } from './identity.mjs';
 import { exact, operation, reply, requireValid, uuid, validateInput, validateRequest } from './contracts.mjs';
 
@@ -94,10 +94,15 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
         session.organizationId === org.id && session.providerId === org.providerId);
   }
 
-  function canWatch(session, workspaceId) {
+  function canWatch(session, workspaceId, grant = workflowId) {
     return supports(session) && [...catalog].some(([id, route]) =>
       (workspaceId === undefined || workspaceId === id) && route.org.id === session.organizationId
-      && route.org.providerId === session.providerId && route.workflows.has(workflowId));
+      && route.org.providerId === session.providerId && route.workflows.has(grant));
+  }
+
+  function centerEnabled(organizationId, workspaceId) {
+    const route = catalog.get(workspaceId);
+    return !!route && route.org.id === organizationId && route.workflows.has(activityId);
   }
 
   function prepare(name, session, input) {
@@ -168,5 +173,5 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { message, signature: sign(context.key, 'response', context.url, request.requestId, message) };
   }
 
-  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond });
+  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond, centerEnabled });
 }

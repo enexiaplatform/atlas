@@ -1,3 +1,4 @@
+import { entries, snapshot, unread } from '../src/enexia/activity.ts';
 import './enexia-identity-tests.mjs';
 import './enexia-exchange-tests.mjs';
 import './enexia-workflow-tests.mjs';
@@ -63,4 +64,23 @@ test('only registered, integrated products can initialize identity', () => {
     if (def.available) assert.doesNotThrow(initialize);
     else assert.throws(initialize);
   }
+});
+
+test('one notification per release, fresh on withdrawal and a shared chronological timeline', () => {
+  const row = {
+    workspaceId: 'aaaaaaaa-aaaa-4444-8111-000000000001', assetId: 'bbbbbbbb-bbbb-4444-8111-000000000002',
+    version: 4, title: null, state: 'changed', reviewDate: null, releasedAt: '2026-01-01T00:00:00.000Z',
+    changedAt: '2026-01-03T00:00:00.000Z', reads: [{ kind: 'due', at: '2026-01-02T00:00:00.000Z', source: 'memoire' }],
+  };
+  assert.throws(() => snapshot([row], row.assetId));
+  assert.throws(() => snapshot([row, row]));
+  assert.throws(() => snapshot([{ ...row, title: 'Withdrawn' }]));
+  assert.throws(() => snapshot([{ ...row, reads: [...row.reads, ...row.reads] }]));
+  assert.equal(entries(snapshot([row]), false).length, 1);
+  assert.ok(unread(row));
+  row.reads.push({ kind: 'changed', source: 'atlas', at: '2026-01-04T00:00:00.000Z' });
+  assert.ok(!unread(row));
+  assert.deepEqual(entries(snapshot([row]), true).map(x => x.label), [
+    'Read · Version changed', 'Version changed', 'Read · Review due soon', 'Version published',
+  ]);
 });

@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createExchange } from "../enexia/exchange.mjs";
+import { fixture } from "../scripts/enexia-idp-fixture.mjs";
+import { startPilot } from "./enexia-pilot.mjs";
+
+test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t) => {
+  const idp = fixture({ apiKey: "sb_publishable_fixture" });
+  const organizations = [
+    { ...idp.org, userId: idp.userId },
+    { ...idp.org, name: "Second lab", id: randomUUID(), providerId: randomUUID(), userId: randomUUID() },
+  ];
+  const { issuer, fetchImpl } = idp;
+  const { origin, teams, send, close } = await startPilot({ issuer, organizations, fetchImpl });
+  t.after(close);
+  const [a, b] = teams;
+  await assert.rejects(send("https://other.example.test/api/me"), /Outside Atlas pilot/);
+  const start = await send(origin + "/api/enexia/start", {
+    method: "POST", headers: { origin }, body: new URLSearchParams({ organizationId: idp.org.id }),
+  });
+  assert.equal(start.status, 303);
+  const code = idp.login(start.headers.get("location"));
+  const callback = await send(origin + "/api/enexia/callback?code=" + code, {
+    headers: { cookie: start.headers.getSetCookie()[0].split(";")[0] },
+  });
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get("location"), "/");
+  const cookie = callback.headers.getSetCookie().find((s) => s.startsWith("atlas_session=")).split(";")[0];
+  const me = () => send(origin + "/api/me", { headers: { cookie } });
+  assert.deepEqual((await (await me()).json()).workspaces.map((w) => w.id), [a.pin.workspaceId]);
+  assert.equal((await send(origin + "/api/me")).status, 401);
+  assert.equal((await send(origin + "/api/v1/workspaces/" + b.pin.workspaceId + "/assets",
+    { headers: { cookie } })).status, 404);
+
+  const client = createExchange({
+    app: "memoire", origin: "https://memoire-staging.example.test", issuer, organizations,
+    routes: teams.map((team) => team.route), workflowsEnabled: true, fetchImpl: send,
+  });
+  const [alice, bob] = organizations.map(({ id, providerId, userId }) => ({
+    organizationId: id, providerId, userId, subject: issuer + "#" + userId,
+    expiresAt: Math.floor(Date.now() / 1000) + 300,
+  }));
+  assert.equal((await client.call("resolve", alice, a.pin)).title, "Pilot reference · " + idp.org.name);
+  assert.equal((await client.call("inspect", bob, b.pin)).status, "current");
+  // Keep the signature and workspace valid so Atlas itself has to reject the foreign asset.
+  const foreign = client.prepare("resolve", alice, { ...b.pin, workspaceId: a.pin.workspaceId });
+  assert.equal((await send(foreign.url, {
+    method: "POST", headers: foreign.headers, body: JSON.stringify(foreign.body),
+  })).status, 404);
+  await a.withdraw();
+  assert.equal((await client.call("inspect", alice, a.pin)).status, "invalidated");
+  await a.revokePerson();
+  assert.equal((await me()).status, 401);
+  await assert.rejects(client.call("inspect", alice, a.pin));
+  assert.equal((await client.call("inspect", bob, b.pin)).status, "current");
+  await b.revokeConsumer();
+  await assert.rejects(client.call("inspect", bob, b.pin));
+});

@@ -2,7 +2,12 @@
 // Adding a registered app to an organization never grants a new operation.
 export const workflowId = 'atlas.reference.review.v1';
 export const activityId = 'atlas.activity.v1';
+export const searchId = 'enexia.discovery.v1';
 export const operations = Object.freeze({
+  search: Object.freeze({
+    type: 'enexia.knowledge.search.v1', path: '/api/enexia/v1/search',
+    from: 'memoire', to: 'atlas', workflow: searchId, validate: results,
+  }),
   activity: Object.freeze({
     type: 'atlas.activity.list.v1', path: '/api/enexia/v1/activity',
     from: 'memoire', to: 'atlas', workflow: activityId, validate: activity,
@@ -57,6 +62,13 @@ export function operation(name) {
 
 export function validateInput(name, payload) {
   operation(name);
+  if (name === 'search') {
+    exact(payload, ['query']);
+    const { query } = payload;
+    requireValid(typeof query === 'string' && query === query.trim() && query.length <= 96
+      && !/[\p{Cc}\p{Cf}]/u.test(query) && (query.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= 2);
+    return;
+  }
   exact(payload, name === 'events' ? ['assetId', 'version', 'after']
     : name === 'seen' ? ['assetId', 'version', 'kind'] : ['assetId', 'version']);
   if (name === 'seen') requireValid(['due', 'expired', 'changed'].includes(payload.kind));
@@ -76,6 +88,25 @@ export function validateRequest(name, request, now) {
     && request.issuedAt <= now + 3 && request.expiresAt > now
     && request.expiresAt > request.issuedAt && request.expiresAt - request.issuedAt <= 30);
   validateInput(name, request.payload);
+}
+
+export function results(data) {
+  exact(data, ['items']);
+  requireValid(Array.isArray(data.items) && data.items.length <= 10);
+  const keys = new Set();
+  const counts = new Map();
+  for (const item of data.items) {
+    exact(item, ['source', 'id', 'title', 'category', 'domain', 'version']);
+    const { source, id, title, category, domain, version } = item;
+    const key = source + ':' + uuid(id);
+    requireValid(!keys.has(key) && (counts.get(source) ?? 0) < 5);
+    keys.add(key);
+    counts.set(source, (counts.get(source) ?? 0) + 1);
+    if (source === 'atlas') revision(version);
+    else requireValid(source === 'memoire' && version === null && domain === null);
+    for (const label of source === 'atlas' ? [title, category, domain] : [title, category])
+      requireValid(typeof label === 'string' && label.trim() && label.length <= 160 && !/[\p{Cc}\p{Cf}]/u.test(label));
+  }
 }
 
 function timestamp(value) {
@@ -155,7 +186,7 @@ export function reply(name, request, data) {
   return {
     type: spec.type, requestId: request.requestId, source: spec.to, target: spec.from,
     organizationId: request.organizationId, workspaceId: request.workspaceId,
-    assetId: request.payload.assetId, version: request.payload.version,
+    ...(name === 'search' ? {} : { assetId: request.payload.assetId, version: request.payload.version }),
     ...(name === 'events' ? { eventType: invalidationType } : {}), data,
   };
 }

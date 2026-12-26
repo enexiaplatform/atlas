@@ -3,7 +3,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { activityId, workflowId, allowedWorkflows } from './workflows.mjs';
 import { directory } from './identity.mjs';
-import { exact, operation, reply, requireValid, uuid, validateInput, validateRequest } from './contracts.mjs';
+import { searchId, exact, operation, reply, requireValid, uuid, validateInput, validateRequest } from './contracts.mjs';
 
 const now = () => Math.floor(Date.now() / 1000);
 const unavailable = () => { throw new Error('Enexia exchange unavailable'); };
@@ -100,6 +100,12 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
       && route.org.providerId === session.providerId && route.workflows.has(grant));
   }
 
+  function searchRoute(organizationId, workspaceId) {
+    const route = catalog.get(workspaceId);
+    if (!route || route.org.id !== organizationId || !route.workflows.has(searchId)) return null;
+    return { consumerId: route.consumerId, providerId: route.org.providerId, localId: route.org.localId };
+  }
+
   function centerEnabled(organizationId, workspaceId) {
     const route = catalog.get(workspaceId);
     return !!route && route.org.id === organizationId && route.workflows.has(activityId);
@@ -173,5 +179,5 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { message, signature: sign(context.key, 'response', context.url, request.requestId, message) };
   }
 
-  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond, centerEnabled });
+  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond, centerEnabled, searchRoute });
 }

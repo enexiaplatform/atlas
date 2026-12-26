@@ -2,6 +2,7 @@
 import { once } from "node:events";
 import { request } from "node:http";
 import { createIdentity } from "../enexia/identity.mjs";
+import { searchId } from "../enexia/contracts.mjs";
 import { activityId, workflowId } from "../enexia/workflows.mjs";
 import { application } from "../server/app.mjs";
 import { first, opaque, openDb, provision, scoped } from "../server/db.mjs";
@@ -52,9 +53,9 @@ async function seedTeam(db, issuer, org) {
     await c.query("delete from memberships where workspace_id=$1 and principal_id=$2", [workspaceId, id]);
   });
   return {
-    localId: admin.org, pin,
+    localId: admin.org, pin, searchKey: opaque(),
     route: {
-      organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId, activityId],
+      organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
     },
     withdraw: () => write(async (c) => {
@@ -102,7 +103,7 @@ function loopback(server) {
   };
 }
 
-export async function startPilot({ issuer, organizations, fetchImpl }) {
+export async function startPilot({ issuer, organizations, fetchImpl, searchFetch = async () => Response.json([]) }) {
   if (typeof fetchImpl !== "function" || fetchImpl === globalThis.fetch)
     throw Error("An offline identity fixture is required");
   const db = await openDb(); // PGlite in memory. migrate() resolves SQL relative to server/db.mjs.
@@ -122,10 +123,11 @@ export async function startPilot({ issuer, organizations, fetchImpl }) {
       ENEXIA_EXCHANGE_ENABLED: "true", ENEXIA_WORKFLOWS_ENABLED: "true",
       ENEXIA_ORGANIZATIONS: JSON.stringify(organizations.map(({ userId, ...org }, i) =>
         ({ ...org, localId: teams[i].localId }))),
+      ATLAS_DISCOVERY_KEYS: JSON.stringify(Object.fromEntries(teams.map(t => [t.pin.workspaceId, t.searchKey]))),
       ENEXIA_EXCHANGE_ROUTES: JSON.stringify(teams.map(({ route: { consumerKey, ...route } }) => route)),
     };
     const sso = atlasIdentity(env, (config) => createIdentity({ ...config, fetchImpl }));
-    server = application(db, { sso, exchange: atlasExchange(env) }).listen(0, "127.0.0.1");
+    server = application(db, { sso, exchange: atlasExchange(env, searchFetch) }).listen(0, "127.0.0.1");
     await once(server, "listening");
     return { origin, teams, send: loopback(server), close };
   } catch (error) {

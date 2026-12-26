@@ -1,8 +1,11 @@
 // Server-only declarative grants. No caller-provided URL, predicate or executable.
-import { activity, activityId, inspection, operations, requireValid, workflowId } from './contracts.mjs';
+import { searchId, activity, activityId, inspection, operations, requireValid, workflowId } from './contracts.mjs';
 export { workflowId, activityId };
 
 export const workflows = Object.freeze({
+  [searchId]: Object.freeze({
+    operation: 'search', source: 'atlas', destination: 'memoire',
+  }),
   [activityId]: Object.freeze({
     operation: 'activity', source: 'atlas', destination: 'memoire',
   }),

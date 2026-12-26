@@ -1,15 +1,16 @@
+import { discoveryProvider, discover, mountDiscovery } from "./discovery.mjs";
 import express from "express";
 import { createExchange } from "../enexia/exchange.mjs";
 import { exact, uuid, validateInput } from "../enexia/contracts.mjs";
 import { activityItem, reviewState } from "../enexia/workflows.mjs";
 import { fail, first, rows, scoped } from "./db.mjs";
 
-export function atlasExchange(env) {
+export function atlasExchange(env, send = fetch) {
   if (!env.ENEXIA_EXCHANGE_ENABLED || env.ENEXIA_EXCHANGE_ENABLED === "false") return null;
   if (env.ENEXIA_EXCHANGE_ENABLED !== "true" ||
       env.ATLAS_ENVIRONMENT !== "staging" || env.ENEXIA_SSO_ENABLED !== "true")
     throw Error("Atlas exchange requires staging SSO");
-  return createExchange({
+  const exchange = createExchange({
     app: "atlas", ssoSecret: env.ENEXIA_SSO_SECRET,
     workflowsEnabled: env.ENEXIA_WORKFLOWS_ENABLED === "true",
     routes: JSON.parse(env.ENEXIA_EXCHANGE_ROUTES),
@@ -17,6 +18,7 @@ export function atlasExchange(env) {
     issuer: env.ATLAS_SUPABASE_URL,
     organizations: JSON.parse(env.ENEXIA_ORGANIZATIONS),
   });
+  return { ...exchange, discovery: discoveryProvider(env, exchange, send) };
 }
 
 function unavailable() {
@@ -29,6 +31,11 @@ async function authorize(c, auth, req, sso, verified) {
   if (service.kind !== "consumer" || service.id !== consumerId ||
       sso.localId(request.organizationId) !== localOrganizationId) unavailable();
 
+  await scopePerson(c, subject, request.workspaceId, localOrganizationId, service.id);
+  return { subject, organizationId: request.organizationId };
+}
+
+async function scopePerson(c, subject, workspaceId, localOrganizationId, consumerId) {
   // Resolve both live grants. Neither a service credential alone nor an arbitrary
   // actor ID from the caller may select the human workspace scope.
   const member = await first(c, `
@@ -41,9 +48,9 @@ async function authorize(c, auth, req, sso, verified) {
       and w.id = $2 and w.organization_id = $3
       and human.role in ('viewer','editor','reviewer')
       and service.principal_id = $4 and service.role = 'consumer'`,
-    [subject, request.workspaceId, localOrganizationId, service.id]);
+    [subject, workspaceId, localOrganizationId, consumerId]);
   if (!member) unavailable();
-  const role = await scoped(c, member.id, request.workspaceId);
+  const role = await scoped(c, member.id, workspaceId);
   if (role === "consumer") unavailable();
 }
 
@@ -194,8 +201,9 @@ export function mountExchange(app, db, auth, sso, exchange) {
       res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid exchange request" });
     });
   inboxRoute(app, db, auth, sso, exchange, host);
+  mountDiscovery(app, db, auth, sso, exchange, scopePerson);
   const seen = (c, input) => acknowledge(c, input, "memoire");
-  for (const [operation, read] of Object.entries({ resolve, events, inspect, activity, seen })) {
+  for (const [operation, read] of Object.entries({ resolve, events, inspect, activity, seen, search: discover })) {
     app.post("/api/enexia/v1/" + operation, async (req, res) => {
       if (req.headers.host !== host || req.headers.origin !== undefined ||
           req.headers.cookie !== undefined || req.headers["sec-fetch-site"] !== undefined ||
@@ -209,10 +217,11 @@ export function mountExchange(app, db, auth, sso, exchange) {
       } catch {
         fail(403, "Invalid exchange request");
       }
-      const data = await db.tx(async (c) => {
-        await authorize(c, auth, req, sso, verified);
-        return read(c, verified.request.payload);
-      });
+      const check = c => authorize(c, auth, req, sso, verified);
+      const { workspaceId, payload } = verified.request;
+      const data = operation === "search"
+        ? await discover(db, exchange, check, workspaceId, payload.query)
+        : await db.tx(async c => { await check(c); return read(c, payload); });
       res.json(exchange.respond(verified.request, data));
     });
   }

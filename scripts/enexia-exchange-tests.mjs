@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fixture } from './enexia-idp-fixture.mjs';
 import { createExchange } from '../enexia/exchange.mjs';
-import { activityId, operations, workflowId } from '../enexia/contracts.mjs';
+import { searchId, activityId, operations, workflowId } from '../enexia/contracts.mjs';
 
 const key = () => randomBytes(32).toString('base64url');
 const metadata = { title: 'Report', domain: 'Lab', assetType: 'Study', evidenceCount: 2, reviewDate: null };
@@ -17,7 +17,7 @@ function pair() {
   const session = { userId, subject: issuer + '#' + userId, organizationId: org.id,
     providerId: org.providerId, expiresAt: Math.floor(Date.now() / 1000) + 600 };
   const pin = { workspaceId: randomUUID(), assetId: randomUUID(), version: 3 };
-  const route = { workflows: [workflowId, activityId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
+  const route = { workflows: [workflowId, activityId, searchId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
     consumerId: randomUUID(), secret: key() };
   const server = createExchange({ app: 'atlas', workflowsEnabled: true, origin: route.atlasOrigin,
     issuer, organizations: [{ ...org, localId }], routes: [route] });
@@ -50,7 +50,10 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
     const { session, pin, server, config, localId } = pair();
     const api = doc.paths[op.path].post;
     assert.equal(api.operationId, name);
-    const data = op.workflow === activityId ? {
+    const data = name === 'search' ? { items: [
+      { source: 'atlas', id: pin.assetId, title: 'Report', category: 'Research', domain: 'Market', version: 3 },
+      { source: 'memoire', id: randomUUID(), title: 'Report notes', category: 'fact', domain: null, version: null },
+    ] } : op.workflow === activityId ? {
       title: null, releasedAt: '2025-01-01T00:00:00.000Z', signal: { status: 'invalidated', event },
       reads: [{ kind: 'changed', at: event.occurredAt, source: 'memoire' }],
     } : name === 'inspect' ? { status: 'invalidated', event }
@@ -71,7 +74,8 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
       shape(api.responses['200'].content['application/json'].schema, response);
       return Response.json(response);
     } });
-    const input = name === 'events' ? { ...pin, after: '9007199254740994' }
+    const input = name === 'search' ? { workspaceId: pin.workspaceId, query: 'Report' }
+      : name === 'events' ? { ...pin, after: '9007199254740994' }
       : name === 'seen' ? { ...pin, kind: 'changed' } : pin;
     assert.deepEqual(await client.call(name, { ...session, accessToken: 'private-token' }, input), data);
   }
@@ -179,5 +183,22 @@ test('read receipts are grant-bound, unique, and cannot carry private fields or 
     assert.throws(() => server.respond(request, {
       signal: { status: 'invalidated', event }, title: null, releasedAt: event.occurredAt, reads,
     }));
+  }
+});
+
+test('discovery needs both grants and rejects foreign fields, duplicate hits and unregistered sources', () => {
+  const { client, session, pin, config, server } = pair();
+  const input = { workspaceId: pin.workspaceId, query: 'Thị trường' };
+  const disabled = createExchange({ ...config, routes: [{ ...config.routes[0], workflows: [workflowId, activityId] }] });
+  assert.throws(() => disabled.prepare('search', session, input));
+  for (const payload of [pin, { ...input, userId: randomUUID() }, { ...input, workspaceId: randomUUID() },
+    ...['', 'x', '%_', '  test', 'a\nb', 'x'.repeat(97)].map(query => ({ ...input, query }))])
+    assert.throws(() => client.prepare('search', session, payload));
+  const { body, headers } = client.prepare('search', session, input);
+  assert.throws(() => server.verify('search', { ...body, payload: { query: 'changed' } }, headers));
+  const note = { source: 'memoire', id: randomUUID(), title: 'My insight', category: 'fact', domain: null, version: null };
+  for (const items of [[note, note], [{ ...note, body: 'private' }], [{ ...note, source: 'forge' }],
+    [{ ...note, version: 1 }], Array.from({ length: 6 }, () => ({ ...note, id: randomUUID() }))]) {
+    assert.throws(() => server.respond(server.verify('search', body, headers).request, { items }));
   }
 });

@@ -75,7 +75,21 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   assert.deepEqual((await read()).reads, receipt.reads);
   assert.deepEqual((await feed())[0].reads, receipt.reads);
   assert.deepEqual((await client.call("activity", bob, b.pin)).reads, []);
+  const search = (user, pin, query) => client.call("search", user, { workspaceId: pin.workspaceId, query });
+  const native = (body) => send(origin + "/api/enexia/discover", {
+    method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const input = { workspaceId: a.pin.workspaceId, query: "PILOT" };
+  const hits = await search(alice, a.pin, "pilot");
+  assert.deepEqual(hits.items.map(i => i.id), [a.pin.assetId]);
+  assert.deepEqual(await (await native(input)).json(), hits);
+  assert.equal((await native({ ...input, workspaceId: b.pin.workspaceId })).status, 404);
+  assert.equal((await native({ ...input, userId: bob.userId })).status, 400);
+  assert.deepEqual((await search(alice, a.pin, "private")).items, []);
+  assert.deepEqual((await search(alice, a.pin, "pilot%")).items, []);
+  await assert.rejects(search(alice, b.pin, "pilot"));
   await a.withdraw();
+  assert.deepEqual((await search(alice, a.pin, "pilot")).items, []);
   const [changed] = await feed();
   assert.equal(changed.state, "changed");
   assert.equal(changed.title, null);
@@ -87,6 +101,8 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   assert.equal(history.reads.find(r => r.kind === "changed").source, "atlas");
   assert.equal((await client.call("inspect", alice, a.pin)).status, "invalidated");
   await a.revokePerson();
+  assert.equal((await native(input)).status, 401);
+  await assert.rejects(search(alice, a.pin, "pilot"));
   assert.equal((await inbox()).status, 401);
   await assert.rejects(client.call("activity", alice, a.pin));
   await assert.rejects(client.call("seen", alice, { ...a.pin, kind: "changed" }));
@@ -94,6 +110,7 @@ test("isolated Atlas pilot scopes SSO and signed reads to each tenant", async (t
   await assert.rejects(client.call("inspect", alice, a.pin));
   assert.equal((await client.call("inspect", bob, b.pin)).status, "current");
   await b.revokeConsumer();
+  await assert.rejects(search(bob, b.pin, "pilot"));
   await assert.rejects(client.call("activity", bob, b.pin));
   await assert.rejects(client.call("inspect", bob, b.pin));
 });

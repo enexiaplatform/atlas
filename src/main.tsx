@@ -445,6 +445,7 @@ function Shell({
               role={w.role}
               entities={w.entities}
               insights={w.insights}
+              copilot={w.copilot}
               open={open}
               back={() => {
                 history.pushState(null, "", location.pathname);

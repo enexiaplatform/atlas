@@ -6,7 +6,7 @@ import { insightRequest, insightGraph } from './insights.mjs';
 import { directory } from './identity.mjs';
 
 const apps = ['memoire', 'atlas'];
-const features = ['references', 'automation', 'activity', 'discovery', 'links', 'insights'];
+const features = ['references', 'automation', 'activity', 'discovery', 'links', 'insights', 'copilot', 'generation'];
 const roles = ['member', 'auditor', 'admin', 'owner'];
 
 // Only the server may bind a session, select a provider, or inspect a delegated
@@ -52,8 +52,10 @@ export function command(value) {
 
 export function permits(rights, feature) {
   if (!features.includes(feature)) return false;
-  if (!rights) return feature !== 'links' && feature !== 'insights'; // Legacy host with the management gate disabled.
+  if (!rights) return !['links', 'insights', 'copilot', 'generation'].includes(feature); // Legacy host with the management gate disabled.
   return Array.isArray(rights.features) && rights.features.includes(feature)
+    && (feature !== 'generation' || permits(rights, 'copilot'))
+    && (feature !== 'copilot' || permits(rights, 'insights'))
     && (feature !== 'insights' || permits(rights, 'links'))
     && (feature !== 'links' || rights.features.includes('references'))
     && (feature !== 'activity' || rights.features.includes('automation'));
@@ -102,6 +104,10 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       requireValid(input.expected === organizationId && linked(organizationId, input.target));
     }
     requireValid(input.action !== 'landing');
+    if (input.action === 'reserve') {
+      exact(input, ['action', 'revision']);
+      requireValid(Number.isSafeInteger(input.revision) && input.revision > 0);
+    }
     if (input.action === 'insights') insightRequest(input.request);
     if (input.action === 'entities') entityCommand(app, input.request);
     const org = orgs.get(organizationId);
@@ -130,6 +136,11 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
     const limit = input.action === 'insights' ? 131072
       : ['access', 'inspect', 'bind', 'workspace', 'launch'].includes(input.action) ? 16384 : 524288;
     const data = await readJson(response, limit);
+    if (input.action === 'reserve') {
+      exact(data, ['reserved']);
+      requireValid(data.reserved === true);
+      return true;
+    }
     if (input.action === 'insights') return insightGraph(input.request, data);
     if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {

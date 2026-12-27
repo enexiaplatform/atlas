@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { version } from '../src/enexia/platform.ts';
 
 const paths = ['enexia/transport.mjs', 'scripts/enexia-hardening-tests.mjs',
+  'enexia/copilot.mjs', 'enexia/copilot.d.mts', 'enexia/copilot-server.mjs', 'scripts/enexia-copilot-tests.mjs',
+  'src/enexia/Copilot.tsx', 'src/enexia/copilot.css',
   'enexia/insights.mjs', 'enexia/insights.d.mts', 'scripts/enexia-insight-tests.mjs',
   'src/enexia/InsightReview.tsx', 'src/enexia/insights.ts', 'src/enexia/insights.css',
   'enexia/entities.mjs', 'enexia/entities.d.mts', 'enexia/entities.sql', 'scripts/enexia-entity-tests.mjs',

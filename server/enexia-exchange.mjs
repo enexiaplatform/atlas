@@ -1,3 +1,5 @@
+import { createCopilot } from "../enexia/copilot-server.mjs";
+import { copilotRequest, reviewFor } from "../enexia/copilot.mjs";
 import { insightRequest, reviewLinks } from "../enexia/insights.mjs";
 import { entityCommand } from "../enexia/entities.mjs";
 import { currentGrant, permits } from "../enexia/administration.mjs";
@@ -8,7 +10,7 @@ import { exact, uuid, validateInput } from "../enexia/contracts.mjs";
 import { activityItem, reviewState } from "../enexia/workflows.mjs";
 import { fail, first, rows, scoped } from "./db.mjs";
 
-export function atlasExchange(env, send = fetch) {
+export function atlasExchange(env, send = fetch, modelFetch = fetch) {
   if (!env.ENEXIA_EXCHANGE_ENABLED || env.ENEXIA_EXCHANGE_ENABLED === "false") return null;
   if (env.ENEXIA_EXCHANGE_ENABLED !== "true" ||
       env.ATLAS_ENVIRONMENT !== "staging" || env.ENEXIA_SSO_ENABLED !== "true")
@@ -21,7 +23,7 @@ export function atlasExchange(env, send = fetch) {
     issuer: env.ATLAS_SUPABASE_URL,
     organizations: JSON.parse(env.ENEXIA_ORGANIZATIONS),
   });
-  return { ...exchange, discovery: discoveryProvider(env, exchange, send) };
+  return { ...exchange, copilot: createCopilot(env, modelFetch), discovery: discoveryProvider(env, exchange, send) };
 }
 
 function unavailable() {
@@ -224,17 +226,18 @@ function inboxRoute(app, db, auth, sso, exchange, host) {
 // another person's records. Only Memoire can offer and approve candidates.
 function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
   const json = express.json({ limit: "2kb", inflate: false });
-  const handle = (reviewing) => async (req, res) => {
+  const handle = (reviewing, assisting = false) => async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     if (req.headers.host !== host || req.headers.origin !== sso.origin ||
         req.headers.authorization !== undefined || !req.is("application/json") || Object.keys(req.query).length ||
         (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
       fail(403, "Invalid link request");
     let input;
-    try { input = reviewing ? insightRequest(req.body) : entityCommand("atlas", req.body); }
+    try { input = assisting ? copilotRequest(req.body) : reviewing ? insightRequest(req.body) : entityCommand("atlas", req.body); }
     catch { fail(400, "Invalid link request"); }
     const { workspaceId, document } = input;
     const anchor = { assetId: document.id, version: document.version };
-    const feature = reviewing ? "insights" : "links";
+    const feature = assisting ? (input.mode === "groq" ? "generation" : "copilot") : reviewing ? "insights" : "links";
     const authorizeLink = async (c, pin, reader = resolve) => {
       const p = await auth(c, req, true);
       const organizationId = p.organization?.id;
@@ -255,13 +258,18 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
     };
     if (reviewing) {
       try {
-        const report = await reviewLinks(input, {
-          read: request => sso.policy({ ...actor, session: sessionId(req) }, { action: "insights", request }),
-          resolve: async () => metadata,
+        const principal = { ...actor, session: sessionId(req) };
+        const load = () => reviewLinks(assisting ? reviewFor(input) : input, {
+          read: request => sso.policy(principal, { action: "insights", request }),
+          resolve: assisting ? () => check(anchor) : async () => metadata,
           evidence: input => check(input, evidence),
         });
+        const result = assisting ? await exchange.copilot.run(input, {
+          organizationId: actor.organizationId, rights: policy, load, check: () => check(anchor),
+          reserve: command => sso.policy(principal, command),
+        }) : await load();
         await check(anchor);
-        return res.json(report);
+        return res.json(result);
       } catch { unavailable(); }
     }
     let result;
@@ -273,6 +281,7 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
   };
   app.post("/api/enexia/links", json, handle(false));
   app.post("/api/enexia/insights", json, handle(true));
+  app.post("/api/enexia/copilot", json, handle(true, true));
 }
 
 export function mountExchange(app, db, auth, sso, exchange, sessionId) {

@@ -7,7 +7,8 @@ import './admin.css';
 const tabs = ['Members', 'Organization', 'Applications', 'Audit'] as const;
 const integrations = { references: 'Reference previews', automation: 'Review watches',
   activity: 'Activity center', discovery: 'Unified search', links: 'Entity links', insights: 'Cross-app insights',
-  copilot: 'Copilot · local briefs', generation: 'Copilot · external AI (Groq)' };
+  copilot: 'Copilot · local briefs', generation: 'Copilot · external AI (Groq)',
+  agents: 'Review agent · personal watches' };
 const products = (Object.keys(apps) as (keyof typeof apps)[])
   .filter((key): key is ActiveApp => apps[key].available);
 type Change = { body: Record<string, unknown>; summary: string };
@@ -125,7 +126,8 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
             <p>Organization limits apply to all members. Use the other app to disable this host.
               Activity requires review watches. Insights require entity links and reference previews.
               Copilot requires insights. External AI also requires Copilot, a server key and consent for each question.
-              Groq receives the question and link statistics.</p>
+              Groq receives the question and link statistics. The review agent needs local Copilot and review watches.
+              Members, admins and owners can approve their own watches on enrolled workspaces.</p>
             {[...products.map(key => ({ key, label: apps[key].name, active: data.apps.includes(key) })),
               ...Object.entries(integrations).map(([key, label]) => ({ key, label, active: data.features.includes(key) }))]
               .map(({ key, label, active }) => <div key={key} className="ena-line ena-rule">

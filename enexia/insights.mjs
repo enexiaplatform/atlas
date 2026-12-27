@@ -84,7 +84,7 @@ function projection(pin, data) {
 // Host readers must all be bound to a single principal and workspace.
 // Resolve the anchor before reading any links. Recheck both grants and the
 // link snapshot before releasing results. Never recover from cached data.
-export async function reviewLinks(input, { read, resolve, evidence }) {
+export async function reviewLinks(input, { read, resolve, evidence, onPins }) {
   const { document, workspaceId } = insightRequest(input);
   const anchor = { workspaceId, assetId: document.id, version: document.version };
   const first = projection(anchor, await resolve(anchor));
@@ -114,7 +114,10 @@ export async function reviewLinks(input, { read, resolve, evidence }) {
     }).sort((a, b) => a.source - b.source);
     return { kind, label, evidence, signal: classify({ label, evidence }, sources, asOf) };
   }).sort((a, b) => priority.indexOf(a.signal) - priority.indexOf(b.signal));
-  return insightReply(input, { ...input, asOf, sources, records });
+  const report = insightReply(input, { ...input, asOf, sources, records });
+  // Keep secondary identifiers on the server, in the exact order of the validated projection.
+  onPins?.([anchor, ...batch.related].map(({ assetId, version }) => ({ assetId, version })));
+  return report;
 }
 
 // Recompute each explanation at both boundaries. Arbitrary prose, executable

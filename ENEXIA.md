@@ -1,4 +1,4 @@
-# Enexia v12 · AI Intelligence & Copilot
+# Enexia v13 · AI agents and workflow orchestration
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,62 @@ checks, domain model and deployment. The local app switcher uses only presentati
 Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Review agent in the isolated pilot
+
+The first approved workflow turns a Copilot brief into a set of personal
+Memoire watches for exact Atlas releases. In either app open a verified
+release, choose Linked Memoire records → Review linked evidence and create
+a local brief or ask Copilot. Preview watches uses the ranked record
+positions, never model prose. Evidence gaps include both sides of a
+conflict. Review dates includes dated documents in chronological order.
+The planner removes duplicates and skips unavailable Memoire records.
+
+1. Inspect the document versions, record names and existing watches.
+   A preview stores a pending proposal for five minutes. A new preview
+   supersedes the previous one for this user, workspace and version.
+2. Choose Cancel proposal or Approve watches. The same signed-in person
+   can open Check workflow status from the other app and decide there.
+   Only approval can add watches. There is no automatic write, message,
+   Plan edit or follow of a later release.
+3. Check workflow status after an interruption. Do not retry blindly.
+   The receipt shows what was added at approval. Refresh the watch list
+   in Memoire to see current status or stop watching. The original review
+   rules and five-watch limit still apply. No background worker runs.
+
+Use a fresh disposable issuer. Load the watch and discovery scripts, v13
+administration.sql, entities.sql and the workspace hook in that order.
+Enable the existing review workflow and entity route. Explicitly enroll
+each initiating host by setting agents to true on that workspace in
+ENEXIA_EXCHANGE_ROUTES. The issuer also needs an enexia.agent.review.v1
+route for the same local organization, provider and workspace alongside
+atlas.reference.review.v1 and enexia.entities.v1. Only the owner can enable
+Review agent under Applications. It requires references, links, insights,
+local Copilot, automation and the member's cross-app grant. External AI
+is optional. Auditors and legacy sessions are excluded.
+
+The agent route grants a separate, narrow write path through enexia_control
+using the host's authenticated user and client credentials. Atlas never
+receives the Memoire store key. Both hosts check live workspace membership,
+source versions, evidence, route and policy before approval. The issuer
+locks the private watch list and rechecks policy revision, graph, targets,
+expiry, watch membership and capacity before inserting the batch and
+receipt in one transaction. Repeated approvals cannot recreate removed
+watches. The latest 20 proposals per user and release retain IDs, digests,
+indexes, timestamps and app attribution. Prompts, answers, labels and
+titles are excluded. Status is scoped to the current evidence and policy.
+Turn off the owner switch before removing the agent route. Existing
+approved watches stay under the user's control.
+
+Both hosts accept POST at /api/enexia/agents (Atlas) and
+/api/commercial?resource=enexia-agents (Memoire). The versioned requests
+support propose, status, cancel and approve. Approval requires the exact
+selection, server-issued proposal ID and explicit confirmation. To add
+a workflow, register a versioned schema, bounded planner, receipt validator,
+dedicated issuer permission and transaction handler. New hosts must also
+bind their native session, organization, workspace and evidence readers.
+Run paired denial, cancellation, expiry and concurrency tests before
+enrolling any route.
 
 ## Copilot in the isolated pilot
 
@@ -24,7 +80,7 @@ server running the request, keyed by canonical organization UUID in a JSON
 object. Provision a dedicated Groq key per organization in the secret store.
 A missing key leaves local mode available. Never use a client env variable,
 a general chat key or a default organization. Use a fresh isolated issuer
-with the v12 administration.sql bootstrap and matching hosts. For existing
+with the v13 administration.sql bootstrap and matching hosts. For existing
 pilots, migrate the private usage table, its grants and the control RPC
 together before switching on Copilot. Disable generation first on rollback.
 
@@ -169,7 +225,7 @@ activating the app. Schema registration grants no access.
 
 ## Workspace Home in the managed pilot
 
-Use a fresh disposable issuer with the v11 administration initializer below.
+Use a fresh disposable issuer with the v13 administration initializer below.
 On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
 Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
 mapping app keys to distinct HTTPS origins, including the host itself. Use
@@ -212,7 +268,8 @@ Install `enexia/administration.sql` once in the isolated issuer database after
 the membership and watch schemas. Require a unique (org_id,user_id) pair in
 public.organization_memberships. Provision enexia_private.policies with the
 issuer's local org_id, the shared canonical_id, label and permitted features.
-The feature keys are references, automation, activity and discovery. Seed
+The feature keys are references, automation, activity, discovery, links,
+insights, copilot, generation and agents. Seed
 entitlements for at least one active owner with both apps. Unassigned members
 have no access. Directory provisioning and owner recovery stay out of band.
 Use a fresh random 32-byte base64url secret per application and organization.

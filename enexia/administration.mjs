@@ -6,7 +6,7 @@ import { insightRequest, insightGraph } from './insights.mjs';
 import { directory } from './identity.mjs';
 
 const apps = ['memoire', 'atlas'];
-const features = ['references', 'automation', 'activity', 'discovery', 'links', 'insights', 'copilot', 'generation'];
+const features = ['references', 'automation', 'activity', 'discovery', 'links', 'insights', 'copilot', 'generation', 'agents'];
 const roles = ['member', 'auditor', 'admin', 'owner'];
 
 // Only the server may bind a session, select a provider, or inspect a delegated
@@ -52,8 +52,10 @@ export function command(value) {
 
 export function permits(rights, feature) {
   if (!features.includes(feature)) return false;
-  if (!rights) return !['links', 'insights', 'copilot', 'generation'].includes(feature); // Legacy host with the management gate disabled.
+  if (!rights) return !['links', 'insights', 'copilot', 'generation', 'agents'].includes(feature); // Legacy host with the management gate disabled.
   return Array.isArray(rights.features) && rights.features.includes(feature)
+    && (feature !== 'agents' || (['member', 'admin', 'owner'].includes(rights.role)
+      && permits(rights, 'copilot') && permits(rights, 'automation')))
     && (feature !== 'generation' || permits(rights, 'copilot'))
     && (feature !== 'copilot' || permits(rights, 'insights'))
     && (feature !== 'insights' || permits(rights, 'links'))
@@ -133,7 +135,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
     if (!response.ok) throw Object.assign(Error('Administration unavailable'), {
       status: response.status === 409 ? 409 : 403,
     });
-    const limit = input.action === 'insights' ? 131072
+    const limit = input.action === 'agent' ? 4096 : input.action === 'insights' ? 131072
       : ['access', 'inspect', 'bind', 'workspace', 'launch'].includes(input.action) ? 16384 : 524288;
     const data = await readJson(response, limit);
     if (input.action === 'reserve') {
@@ -141,6 +143,8 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       requireValid(data.reserved === true);
       return true;
     }
+    // The agent orchestrator validates the receipt against the fresh evidence.
+    if (input.action === 'agent') return data;
     if (input.action === 'insights') return insightGraph(input.request, data);
     if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {

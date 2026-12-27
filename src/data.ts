@@ -34,6 +34,7 @@ export type Workspace = {
   discovery?: boolean;
   entities?: boolean;
   insights?: boolean;
+  agents?: boolean;
   copilot?: "local" | "groq";
   id: string;
   name: string;

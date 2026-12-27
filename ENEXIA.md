@@ -1,4 +1,4 @@
-# Enexia v11 · Integration hardening and end-to-end validation
+# Enexia v12 · AI Intelligence & Copilot
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,56 @@ checks, domain model and deployment. The local app switcher uses only presentati
 Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Copilot in the isolated pilot
+
+Open Linked Memoire records → Review linked evidence on a verified Atlas
+version. Choose a priority brief, evidence gaps or upcoming review dates.
+Local mode orders the current viewer's linked records by signal or date.
+It uses no language model. Each suggestion lists the actual record, link
+relationships, release titles, versions and any review dates. A review
+can contain up to 20 records and 4 releases. A brief shows up to 5 records.
+
+The owner enables Copilot under Applications after references, entity
+links and insights. Both new switches start off. External generation also
+requires the separate external AI switch and ENEXIA_COPILOT_KEYS on the
+server running the request, keyed by canonical organization UUID in a JSON
+object. Provision a dedicated Groq key per organization in the secret store.
+A missing key leaves local mode available. Never use a client env variable,
+a general chat key or a default organization. Use a fresh isolated issuer
+with the v12 administration.sql bootstrap and matching hosts. For existing
+pilots, migrate the private usage table, its grants and the control RPC
+together before switching on Copilot. Disable generation first on rollback.
+
+Ask AI sends one explicitly approved question to Groq. The server includes
+only the focus, UTC date and selected rows projected to numeric references,
+record kinds, signals, relationships, review dates and evidence counts.
+Question text is sent verbatim after trimming. Do not enter private data.
+Provider processing and retention require operator review before enablement.
+Generated suggestions may be wrong. They cannot read source text, call
+tools, save tasks or change links. Review the draft before confirming a
+clipboard copy, which includes names and titles and leaves the app.
+
+Both hosts accept enexia.copilot.v1 POST requests through
+/api/commercial?resource=enexia-copilot or /api/enexia/copilot. A request
+contains the workspace, document version, preview digest, topic, mode,
+question and consent. Each host reconstructs the viewer's report before
+generation and again after it, checking both native access and policy.
+The digest checks consistency only. The issuer reserves at most 6 calls
+per UTC minute and 30 per UTC day per organization and member across both
+hosts, including provider failures. It retains only time buckets and counts.
+No automatic retry or fallback. The application keeps questions and replies
+in memory until the review closes, expires or becomes hidden. Exclude
+request and response bodies from infrastructure logs.
+
+To integrate another application, implement the authenticated route and
+native evidence reader in its own host. Bind load, check and reserve to
+one server-resolved principal and organization. Register the new document
+or record kinds explicitly in the evidence contract and issuer, then add
+authorization, projection, citation and revocation fixtures for that app.
+The shared Copilot adapter never accepts caller-supplied organization,
+identity, endpoint, titles or document text. Run the release comparison,
+contract tests and the paired pilot. CI uses a simulated model only.
 
 ## Review and recovery checks
 

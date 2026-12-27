@@ -34,6 +34,15 @@ create table enexia_private.policy_sessions (
   org_id uuid, user_id uuid, ticket bytea primary key, expires_at timestamptz not null,
   foreign key(org_id,user_id) references enexia_private.entitlements on delete cascade
 );
+-- One bounded budget per member across hosts. Never retain prompts or answers.
+create table enexia_private.copilot_usage (
+  org_id uuid, user_id uuid, utc_day date not null, minute_start timestamptz not null,
+  daily int not null check(daily between 1 and 30),
+  burst int not null check(burst between 1 and 6),
+  primary key(org_id,user_id),
+  foreign key(org_id,user_id) references enexia_private.entitlements on delete cascade
+);
+alter table enexia_private.copilot_usage enable row level security;
 create table enexia_private.policy_log (
   org_id uuid references enexia_private.policies on delete cascade,
   revision int not null, changed_at timestamptz not null default clock_timestamp(),
@@ -175,7 +184,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -191,6 +200,23 @@ begin
     insert into enexia_private.policy_sessions values
       (tenant,p_user,sha256(convert_to(proof,'UTF8')),least(now()+interval '8 hours',to_timestamp((claims->>'exp')::bigint)));
     return rights;
+  end if;
+  if op='reserve' then
+    if (rights->'features' @> '["references","links","insights","copilot","generation"]'::jsonb) is not true
+       or (p_command->>'revision')::int is distinct from pol.revision then
+      raise exception 'Copilot unavailable' using errcode='42501';
+    end if;
+    insert into enexia_private.copilot_usage as used
+      values (tenant,p_user,(now() at time zone 'UTC')::date,date_trunc('minute',now()),1,1)
+      on conflict (org_id,user_id) do update set
+        utc_day=excluded.utc_day, minute_start=excluded.minute_start,
+        daily=case when used.utc_day=excluded.utc_day then used.daily+1 else 1 end,
+        burst=case when used.minute_start=excluded.minute_start then used.burst+1 else 1 end
+      where (used.utc_day<excluded.utc_day or (used.utc_day=excluded.utc_day and used.daily<30))
+        and (used.minute_start<excluded.minute_start
+          or (used.minute_start=excluded.minute_start and used.burst<6));
+    if not found then raise exception 'Copilot unavailable' using errcode='42501'; end if;
+    return jsonb_build_object('reserved',true);
   end if;
   if op='insights' then
     if (rights->'features' @> '["references","links","insights"]'::jsonb) is not true then
@@ -254,7 +280,7 @@ begin
       choice := p_command->>'key';
       if choice in ('memoire','atlas') and choice<>p_app then
         choices := pol.apps;
-      elsif choice in ('references','automation','activity','discovery','links','insights') then
+      elsif choice in ('references','automation','activity','discovery','links','insights','copilot','generation') then
         choices := pol.features;
       else raise exception 'Setting unavailable' using errcode='42501'; end if;
       object_id := choice;

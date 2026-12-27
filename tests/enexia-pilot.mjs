@@ -105,7 +105,7 @@ function loopback(server) {
   };
 }
 
-export async function startPilot({ issuer, organizations, fetchImpl, controlFetch, searchFetch = async () => Response.json([]) }) {
+export async function startPilot({ issuer, organizations, fetchImpl, controlFetch, modelFetch, modelKeys, searchFetch = async () => Response.json([]) }) {
   if (typeof fetchImpl !== "function" || fetchImpl === globalThis.fetch)
     throw Error("An offline identity fixture is required");
   const db = await openDb(); // PGlite in memory. migrate() resolves SQL relative to server/db.mjs.
@@ -119,6 +119,7 @@ export async function startPilot({ issuer, organizations, fetchImpl, controlFetc
     const teams = [];
     for (const org of organizations) teams.push(await seedTeam(db, issuer, org));
     const env = {
+      ENEXIA_COPILOT_KEYS: modelKeys,
       ATLAS_ENVIRONMENT: "staging", ATLAS_SUPABASE_URL: issuer,
       ATLAS_SUPABASE_ANON_KEY: "sb_publishable_fixture",
       ENEXIA_SSO_ENABLED: "true", ENEXIA_APP_ORIGIN: origin, ENEXIA_SSO_SECRET: opaque(),
@@ -132,7 +133,7 @@ export async function startPilot({ issuer, organizations, fetchImpl, controlFetc
       ENEXIA_EXCHANGE_ROUTES: JSON.stringify(teams.map(({ route: { consumerKey, ...route } }) => route)),
     };
     const sso = atlasIdentity(env, (config) => createIdentity({ ...config, fetchImpl }), controlFetch);
-    server = application(db, { sso, exchange: atlasExchange(env, searchFetch) }).listen(0, "127.0.0.1");
+    server = application(db, { sso, exchange: atlasExchange(env, searchFetch, modelFetch) }).listen(0, "127.0.0.1");
     await once(server, "listening");
     return { origin, teams, send: loopback(server), close };
   } catch (error) {

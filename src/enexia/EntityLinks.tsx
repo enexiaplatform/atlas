@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { entityTypes, relations, type Action, type Candidate, type Edge, type Kind, type Relation } from '../../enexia/entities.mjs';
 import { loadEntities, type LinkScope } from './entities';
+import { Copilot } from './Copilot';
+import type { Mode } from '../../enexia/copilot.mjs';
 import { InsightReview } from './InsightReview';
 import { loadInsights } from './insights';
 import type { Report } from '../../enexia/insights.mjs';
@@ -12,7 +14,7 @@ const labels: Record<Kind, string> = { account: 'Account', contact: 'Contact', s
 const verbs: Record<Relation, string> = { related: 'is related to', supports: 'supports', contradicts: 'contradicts' };
 type Proposal = { text: string; action: Action };
 
-export function EntityLinks(scope: LinkScope & { title: string; insights?: boolean }) {
+export function EntityLinks(scope: LinkScope & { title: string; insights?: boolean; copilot?: Mode }) {
   const region = useId();
   const current = useRef<AbortController | null>(null);
   const [open, expand] = useState(false);
@@ -113,6 +115,12 @@ export function EntityLinks(scope: LinkScope & { title: string; insights?: boole
         <button type="button" disabled={busy} onClick={() => void run({ action: 'list' })}>{report ? 'Back to links' : 'Refresh links'}</button></div>
       <p>Only you can see these links in this organization.</p>
       <p role={error ? 'alert' : 'status'}>{message}</p>
+      {report && scope.insights && scope.copilot && report.records.length > 0 &&
+        <Copilot scope={scope} mode={scope.copilot} report={report} unavailable={() => {
+          display(undefined);
+          fail(true);
+          say('Copilot unavailable. Refresh links to recheck your access and sources.');
+        }} />}
       {report && scope.insights && <InsightReview report={report} refresh={() => void run({ action: 'insights' })} />}
       {!busy && !error && !report && (proposal ? <div className="el-review">
         <strong>{proposal.text}</strong>

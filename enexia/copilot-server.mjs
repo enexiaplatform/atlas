@@ -30,15 +30,22 @@ async function generate(send, key, input, report, eligible) {
       properties: { record: { type: 'integer', enum: eligible }, comment: { type: 'string' } },
     } } },
   };
+  const result = await structuredReply(send, key, 'enexia_review', schema, instructions,
+    { topic: input.topic, asOf: report.asOf, rows, question: input.question });
+  exact(result, ['items']);
+  return result.items;
+}
+
+async function structuredReply(send, key, name, schema, system, input) {
   const signal = AbortSignal.timeout(10000);
   const response = await send('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, signal,
     body: JSON.stringify({
       model: 'openai/gpt-oss-20b', temperature: 0.2, max_completion_tokens: 1600, reasoning_effort: 'low',
-      response_format: { type: 'json_schema', json_schema: { name: 'enexia_review', strict: true, schema } },
-      messages: [{ role: 'system', content: instructions }, { role: 'user',
-        content: JSON.stringify({ topic: input.topic, asOf: report.asOf, rows, question: input.question }) }],
+      response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
+      messages: [{ role: 'system', content: system }, { role: 'user',
+        content: JSON.stringify(input) }],
     }),
   });
   const data = await readJson(response, 32768);
@@ -47,9 +54,7 @@ async function generate(send, key, input, report, eligible) {
   const { finish_reason: finish, message } = data.choices[0];
   requireValid(finish === 'stop' && message?.role === 'assistant' && !message.tool_calls
     && !message.refusal && typeof message.content === 'string');
-  const result = JSON.parse(message.content);
-  exact(result, ['items']);
-  return result.items;
+  return JSON.parse(message.content);
 }
 
 // Each host injects readers bound to its authenticated session, native
@@ -94,5 +99,18 @@ export function createCopilot(env, send = fetch) {
     return copilotReply(input, report, { schema, mode, topic, digest, items });
   }
 
-  return { capability, run };
+  async function advise(organizationId, rights, totals) {
+    requireValid(capability(organizationId, rights).copilot === 'groq' && permits(rights, 'analytics'));
+    return structuredReply(send, keys.get(organizationId), 'enexia_analytics', {
+      type: 'object', additionalProperties: false, required: ['metric', 'suggestion'],
+      properties: { metric: { type: 'string', enum: ['reviews', 'links', 'workflows'] }, suggestion: { type: 'string' } },
+    }, [
+      'Suggest one short next step in English based only on these business metrics.',
+      'Reviews use workspace totals. Links and workflows are personal. Due is a subset of releases.',
+      'Activity arrays follow measures in order. Null means incomplete. Never infer causes or forecast.',
+      'Return plain text without digits, names, links, formatting or claims of completed actions.',
+    ].join(' '), totals);
+  }
+
+  return { capability, run, advise };
 }

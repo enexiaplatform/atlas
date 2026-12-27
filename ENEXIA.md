@@ -1,4 +1,4 @@
-# Enexia v13 · AI agents and workflow orchestration
+# Enexia v14 · Unified analytics and business intelligence
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,66 @@ checks, domain model and deployment. The local app switcher uses only presentati
 Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Analytics in the isolated pilot
+
+In either app open Enexia Home → Unified analytics. Select an enrolled Atlas
+workspace. Memoire uses the signed-in personal store. Atlas opens the active
+workspace. Refresh rechecks the organization, policy revision, workspace and
+both data sources. A failed check clears the panel. No background polling,
+persistent dashboard cache, arbitrary queries or user filters are supported.
+
+| Scope | Access | Memoire activity |
+| --- | --- | --- |
+| My activity | Connected members with analytics | Only the current person |
+| Workspace totals | Owner, admin or auditor with both analytics switches | Active connected data owners for that exact organization, provider and workspace |
+
+Atlas shows workspace totals in both views. It counts current published,
+shareable, verified releases with evidence, excluding expired reviews.
+Due covers today through day seven inclusive. The record mix counts distinct
+stored references per person and kind. Two people can count the same account
+twice. Saved links and watches can remain after withdrawal. These are operational
+measures. They cannot estimate revenue, deal conversion or productivity.
+
+History counts committed link and watch inserts plus completed approvals and
+cancellations. Removal leaves the event in history. Duplicate receipts and
+blocked proposals add nothing. Today is separate. Compare the last 7, 30 or 90
+complete UTC days against the preceding equal period. Change is an absolute
+difference. Approval share uses completed plus cancelled as the denominator.
+Incomplete coverage and undefined ratios show a dash. The first capture day
+and days before the last prerequisite switch are excluded. There is no backfill.
+Historical totals reflect the current participating cohort. Removing a data
+owner deletes that person's history. Small teams can make activity identifiable,
+so enable workspace totals only with appropriate organizational approval.
+
+### Setup and rollback
+
+1. Use a fresh disposable issuer with the v14 bootstrap below. Install
+   enexia/analytics.sql after enexia/entities.sql. Do not rerun initializers
+   against an existing deployment. Provision both review and entity routes
+   and explicitly register each data owner.
+2. On both hosts add enexia.analytics.v1 to that route's workflows alongside
+   atlas.reference.review.v1, enable entities and give the workspace a search
+   label in Memoire. On the issuer insert the matching local org_id, provider_id
+   and workspace_id into enexia_private.analytics_spaces.
+3. The owner enables references, links, automation and Analytics · personal
+   activity under Applications. Workspace totals require a separate owner
+   switch. Both switches default off. Disable personal analytics to stop
+   reporting and counters. Remove the enrollment to purge its daily counts.
+   The pilot stores daily counts until removed. Define a retention policy
+   and an upgrade migration before production.
+4. Optional personal suggestions require the existing Copilot, insights,
+   generation and per-organization Groq configuration. The consent preview
+   shows all metric inputs. Each request checks the snapshot digest, consumes
+   the shared budget and verifies the snapshot again before displaying advice.
+   Team reports cannot request suggestions. Model output never drives writes.
+
+To add an application, register an aggregate reader in analytics-server.mjs,
+bind its route to the authenticated organization and workspace and validate
+the projection in analytics.mjs and its declaration. Add a permission check,
+a signed operation for remote reads, a display definition and paired isolation
+tests. Update the release lock in both repositories. Keep new measures out of
+the external summary until reviewed.
 
 ## Review agent in the isolated pilot
 
@@ -30,8 +90,8 @@ The planner removes duplicates and skips unavailable Memoire records.
    in Memoire to see current status or stop watching. The original review
    rules and five-watch limit still apply. No background worker runs.
 
-Use a fresh disposable issuer. Load the watch and discovery scripts, v13
-administration.sql, entities.sql and the workspace hook in that order.
+Use a fresh disposable issuer. Load the watch and discovery scripts, v14
+administration.sql, entities.sql, analytics.sql and the workspace hook in that order.
 Enable the existing review workflow and entity route. Explicitly enroll
 each initiating host by setting agents to true on that workspace in
 ENEXIA_EXCHANGE_ROUTES. The issuer also needs an enexia.agent.review.v1
@@ -80,7 +140,7 @@ server running the request, keyed by canonical organization UUID in a JSON
 object. Provision a dedicated Groq key per organization in the secret store.
 A missing key leaves local mode available. Never use a client env variable,
 a general chat key or a default organization. Use a fresh isolated issuer
-with the v13 administration.sql bootstrap and matching hosts. For existing
+with the v14 administration.sql bootstrap and matching hosts. For existing
 pilots, migrate the private usage table, its grants and the control RPC
 together before switching on Copilot. Disable generation first on rollback.
 
@@ -225,7 +285,7 @@ activating the app. Schema registration grants no access.
 
 ## Workspace Home in the managed pilot
 
-Use a fresh disposable issuer with the v13 administration initializer below.
+Use a fresh disposable issuer with the v14 administration initializer below.
 On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
 Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
 mapping app keys to distinct HTTPS origins, including the host itself. Use

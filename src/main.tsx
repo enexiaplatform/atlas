@@ -328,9 +328,10 @@ function Shell({
           <span>
             ENEXIA <b>ATLAS</b>
           </span>
-          <AppSwitcher context={atlasShell(w, pilot)} key={me.policy?.revision}
+          <AppSwitcher context={atlasShell(w, pilot)} key={w.id + ":" + me.policy?.revision}
             workspace={me.policy ? {
               switchTo: atlasSignIn,
+              analytics: w.analytics ? async () => [{ id: w.id, name: w.name }] : undefined,
               shortcuts: [
                 { name: "Overview", detail: summary ? summary.metrics.total + " assets" : "Workspace metrics",
                   open: () => go("Overview") },

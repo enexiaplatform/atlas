@@ -2,6 +2,7 @@ import { readJson } from './transport.mjs';
 // Server-only transport. The host resolves the login and checks database membership.
 // A signed read delegates no writes. The target must separately authorize both principals.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { analyticsId } from './contracts.mjs';
 import { activityId, workflowId, allowedWorkflows } from './workflows.mjs';
 import { directory } from './identity.mjs';
 import { searchId, exact, operation, reply, requireValid, uuid, validateInput, validateRequest } from './contracts.mjs';
@@ -96,6 +97,11 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { consumerId: route.consumerId, providerId: route.org.providerId, localId: route.org.localId };
   }
 
+  function analyticsEnabled(organizationId, workspaceId) {
+    const route = catalog.get(workspaceId);
+    return !!route?.entities && route.org.id === organizationId && route.workflows.has(analyticsId);
+  }
+
   function agentEnabled(organizationId, workspaceId) {
     const route = catalog.get(workspaceId);
     return !!route?.agents && route.entities && route.org.id === organizationId && route.workflows.has(workflowId);
@@ -114,6 +120,7 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     validateInput(name, payload);
     const { organizationId, userId, providerId } = session;
     const route = lookup(workspaceId, organizationId, providerId, spec.workflow);
+    if (name === 'portfolio') requireValid(route.entities);
     if (spec.requiresEntities) {
       requireValid(route.entities);
       payload.related = payload.related.map(pin => ({ ...pin }));
@@ -163,6 +170,7 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     const url = origin + spec.path;
     authentic(sign(route.key, 'POST', url, headers.authorization, body), headers['x-enexia-signature']);
     const payload = { ...body.payload };
+    if (name === 'portfolio') requireValid(route.entities);
     if (spec.requiresEntities) {
       requireValid(route.entities);
       payload.related = Object.freeze(payload.related.map(pin => Object.freeze({ ...pin })));
@@ -183,5 +191,5 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { message, signature: sign(context.key, 'response', context.url, request.requestId, message) };
   }
 
-  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call, entityRoute, agentEnabled }) : Object.freeze({ verify, respond, centerEnabled, searchRoute, entityRoute, agentEnabled });
+  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call, entityRoute, agentEnabled, analyticsEnabled }) : Object.freeze({ verify, respond, centerEnabled, searchRoute, entityRoute, agentEnabled, analyticsEnabled });
 }

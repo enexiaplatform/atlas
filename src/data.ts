@@ -31,6 +31,7 @@ export type Detail = Asset & {
   references: { application: string; external_id: string }[];
 };
 export type Workspace = {
+  analytics?: boolean;
   discovery?: boolean;
   entities?: boolean;
   insights?: boolean;

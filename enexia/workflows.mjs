@@ -1,8 +1,11 @@
 // Server-only declarative grants. No caller-provided URL, predicate or executable.
-import { searchId, activity, activityId, inspection, operations, requireValid, workflowId } from './contracts.mjs';
+import { analyticsId, searchId, activity, activityId, inspection, operations, requireValid, workflowId } from './contracts.mjs';
 export { workflowId, activityId };
 
 export const workflows = Object.freeze({
+  [analyticsId]: Object.freeze({
+    operation: 'portfolio', source: 'atlas', destination: 'memoire',
+  }),
   [searchId]: Object.freeze({
     operation: 'search', source: 'atlas', destination: 'memoire',
   }),
@@ -24,7 +27,7 @@ export function allowedWorkflows(ids = [], enabled, app) {
     requireValid(op.workflow === id && op.from === def.destination && op.to === def.source
       && (app === op.from || app === op.to));
   }
-  if (ids.includes(activityId)) requireValid(ids.includes(workflowId));
+  if (ids.includes(activityId) || ids.includes(analyticsId)) requireValid(ids.includes(workflowId));
   return new Set(enabled === true ? ids : []);
 }
 

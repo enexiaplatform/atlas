@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fixture } from './enexia-idp-fixture.mjs';
 import { createExchange } from '../enexia/exchange.mjs';
-import { searchId, activityId, operations, workflowId } from '../enexia/contracts.mjs';
+import { analyticsId, searchId, activityId, operations, workflowId } from '../enexia/contracts.mjs';
 
 const key = () => randomBytes(32).toString('base64url');
 const metadata = { title: 'Report', domain: 'Lab', assetType: 'Study', evidenceCount: 2, reviewDate: null };
@@ -17,7 +17,7 @@ function pair() {
   const session = { userId, subject: issuer + '#' + userId, organizationId: org.id,
     providerId: org.providerId, expiresAt: Math.floor(Date.now() / 1000) + 600 };
   const pin = { workspaceId: randomUUID(), assetId: randomUUID(), version: 3 };
-  const route = { entities: true, workflows: [workflowId, activityId, searchId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
+  const route = { entities: true, workflows: [workflowId, activityId, searchId, analyticsId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
     consumerId: randomUUID(), secret: key() };
   const server = createExchange({ app: 'atlas', workflowsEnabled: true, origin: route.atlasOrigin,
     issuer, organizations: [{ ...org, localId }], routes: [route] });
@@ -51,7 +51,9 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
     const api = doc.paths[op.path].post;
     assert.equal(api.operationId, name);
     const secondary = { assetId: randomUUID(), version: 1 };
-    const data = name === 'evidence' ? { current: metadata, related: [{ ...secondary, metadata }] }
+    const asOf = new Date().toISOString().slice(0, 10);
+    const data = name === 'portfolio' ? { asOf, releases: 2, evidence: 3, due: 1, undated: 1 }
+      : name === 'evidence' ? { current: metadata, related: [{ ...secondary, metadata }] }
       : name === 'search' ? { items: [
       { source: 'atlas', id: pin.assetId, title: 'Report', category: 'Research', domain: 'Market', version: 3 },
       { source: 'memoire', id: randomUUID(), title: 'Report notes', category: 'fact', domain: null, version: null },
@@ -76,7 +78,8 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
       shape(api.responses['200'].content['application/json'].schema, response);
       return Response.json(response);
     } });
-    const input = name === 'evidence' ? { ...pin, related: [secondary] }
+    const input = name === 'portfolio' ? { workspaceId: pin.workspaceId, asOf }
+      : name === 'evidence' ? { ...pin, related: [secondary] }
       : name === 'search' ? { workspaceId: pin.workspaceId, query: 'Report' }
       : name === 'events' ? { ...pin, after: '9007199254740994' }
       : name === 'seen' ? { ...pin, kind: 'changed' } : pin;

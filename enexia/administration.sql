@@ -184,7 +184,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent','analytics') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -200,6 +200,14 @@ begin
     insert into enexia_private.policy_sessions values
       (tenant,p_user,sha256(convert_to(proof,'UTF8')),least(now()+interval '8 hours',to_timestamp((claims->>'exp')::bigint)));
     return rights;
+  end if;
+  if op='analytics' then
+    if (rights->'features' @> '["references","links","automation","analytics"]'::jsonb) is not true
+       or (p_command->>'revision')::int is distinct from pol.revision
+       or (p_command->>'scope'='team' and (
+         rights->>'role' not in ('owner','admin','auditor') or not (rights->'features' ? 'teamAnalytics')
+       )) then raise exception 'Analytics unavailable' using errcode='42501'; end if;
+    return enexia_private.analytics_report(tenant,p_provider,p_user,p_command);
   end if;
   if op='agent' then
     if (rights->'features' @> '["references","links","insights","copilot","automation","agents"]'::jsonb) is not true
@@ -288,7 +296,7 @@ begin
       choice := p_command->>'key';
       if choice in ('memoire','atlas') and choice<>p_app then
         choices := pol.apps;
-      elsif choice in ('references','automation','activity','discovery','links','insights','copilot','generation','agents') then
+      elsif choice in ('references','automation','activity','discovery','links','insights','copilot','generation','agents','analytics','teamAnalytics') then
         choices := pol.features;
       else raise exception 'Setting unavailable' using errcode='42501'; end if;
       object_id := choice;

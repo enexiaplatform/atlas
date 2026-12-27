@@ -3,7 +3,12 @@
 export const workflowId = 'atlas.reference.review.v1';
 export const activityId = 'atlas.activity.v1';
 export const searchId = 'enexia.discovery.v1';
+export const analyticsId = 'enexia.analytics.v1';
 export const operations = Object.freeze({
+  portfolio: Object.freeze({
+    type: 'atlas.portfolio.v1', path: '/api/enexia/v1/portfolio',
+    from: 'memoire', to: 'atlas', workflow: analyticsId, validate: portfolio,
+  }),
   evidence: Object.freeze({
     type: 'atlas.evidence.snapshot.v1', path: '/api/enexia/v1/evidence',
     from: 'memoire', to: 'atlas', validate: evidenceSnapshot, requiresEntities: true,
@@ -66,6 +71,11 @@ export function operation(name) {
 
 export function validateInput(name, payload) {
   operation(name);
+  if (name === 'portfolio') {
+    exact(payload, ['asOf']);
+    requireValid(payload.asOf === new Date().toISOString().slice(0, 10));
+    return;
+  }
   if (name === 'evidence') {
     exact(payload, ['assetId', 'version', 'related']);
     const { assetId, version, related } = payload;
@@ -106,6 +116,16 @@ export function validateRequest(name, request, now) {
     && request.issuedAt <= now + 3 && request.expiresAt > now
     && request.expiresAt > request.issuedAt && request.expiresAt - request.issuedAt <= 30);
   validateInput(name, request.payload);
+}
+
+export function portfolio(data, request) {
+  validateInput('portfolio', request);
+  exact(data, ['asOf', 'releases', 'due', 'undated', 'evidence']);
+  requireValid(data.asOf === request.asOf && [data.releases, data.due, data.undated, data.evidence]
+    .every(n => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647));
+  requireValid(data.due + data.undated <= data.releases && data.evidence >= data.releases
+    && (data.releases > 0 || data.evidence === 0));
+  return data;
 }
 
 export function results(data) {
@@ -221,7 +241,7 @@ export function reply(name, request, data) {
   return {
     type: spec.type, requestId: request.requestId, source: spec.to, target: spec.from,
     organizationId: request.organizationId, workspaceId: request.workspaceId,
-    ...(name === 'search' ? {} : { assetId: request.payload.assetId, version: request.payload.version }),
+    ...(name === 'search' || name === 'portfolio' ? {} : { assetId: request.payload.assetId, version: request.payload.version }),
     ...(name === 'events' ? { eventType: invalidationType } : {}), data,
   };
 }

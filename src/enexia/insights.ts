@@ -1,5 +1,6 @@
 import { insightRequest, insightReply, insightSchema, type Report } from '../../enexia/insights.mjs';
 import { copilotReply, copilotRequest, copilotSchema, fingerprint, type Prompt } from '../../enexia/copilot.mjs';
+import { agentReply, agentRequest, reviewAgent, type AgentAction } from '../../enexia/agents.mjs';
 import type { LinkScope } from './entities';
 
 function reference({ workspaceId, assetId, version }: LinkScope) {
@@ -7,7 +8,7 @@ function reference({ workspaceId, assetId, version }: LinkScope) {
     document: { app: 'atlas', kind: 'document', id: assetId, version } });
 }
 
-async function post({ host, token }: LinkScope, path: 'insights' | 'copilot', request: unknown,
+async function post({ host, token }: LinkScope, path: 'insights' | 'copilot' | 'agents', request: unknown,
   signal: AbortSignal, send: typeof fetch) {
   signal.throwIfAborted();
   const headers = new Headers({ 'Content-Type': 'application/json' });
@@ -40,4 +41,13 @@ export async function askCopilot(scope: LinkScope, report: Report, prompt: Promp
   const answer = await copilotReply(request, report, await post(scope, 'copilot', request, signal, send));
   signal.throwIfAborted();
   return answer;
+}
+
+export async function reviewWorkflow(scope: LinkScope, report: Report, action: AgentAction, signal: AbortSignal, send = fetch) {
+  const anchor = reference(scope);
+  insightReply(anchor, report);
+  const input = agentRequest({ ...anchor, ...action, schema: reviewAgent, digest: await fingerprint(report) });
+  const receipt = await agentReply(input, report, await post(scope, 'agents', input, signal, send));
+  signal.throwIfAborted();
+  return receipt.run;
 }

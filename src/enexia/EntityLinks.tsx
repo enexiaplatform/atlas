@@ -14,7 +14,7 @@ const labels: Record<Kind, string> = { account: 'Account', contact: 'Contact', s
 const verbs: Record<Relation, string> = { related: 'is related to', supports: 'supports', contradicts: 'contradicts' };
 type Proposal = { text: string; action: Action };
 
-export function EntityLinks(scope: LinkScope & { title: string; insights?: boolean; copilot?: Mode }) {
+export function EntityLinks(scope: LinkScope & { title: string; insights?: boolean; copilot?: Mode; agents?: boolean }) {
   const region = useId();
   const current = useRef<AbortController | null>(null);
   const [open, expand] = useState(false);
@@ -116,10 +116,10 @@ export function EntityLinks(scope: LinkScope & { title: string; insights?: boole
       <p>Only you can see these links in this organization.</p>
       <p role={error ? 'alert' : 'status'}>{message}</p>
       {report && scope.insights && scope.copilot && report.records.length > 0 &&
-        <Copilot scope={scope} mode={scope.copilot} report={report} unavailable={() => {
+        <Copilot agents={scope.agents} scope={scope} mode={scope.copilot} report={report} unavailable={() => {
           display(undefined);
           fail(true);
-          say('Copilot unavailable. Refresh links to recheck your access and sources.');
+          say('Could not verify the result. Refresh links and check workflow status before repeating an action.');
         }} />}
       {report && scope.insights && <InsightReview report={report} refresh={() => void run({ action: 'insights' })} />}
       {!busy && !error && !report && (proposal ? <div className="el-review">

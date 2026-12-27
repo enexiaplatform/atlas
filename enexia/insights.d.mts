@@ -17,6 +17,7 @@ export function insightRequest(input: unknown): ReviewRequest;
 export function insightGraph(input: ReviewRequest, rows: unknown): Graph;
 export function insightReply(input: ReviewRequest, data: unknown): Report;
 export function reviewLinks(input: ReviewRequest, readers: {
+  onPins?: (pins: Pin[]) => void;
   read: (input: ReviewRequest) => Promise<Graph>;
   resolve: (pin: Pin & { workspaceId: string }) => Promise<Release>;
   evidence: (input: Pin & { workspaceId: string; related: Pin[] }) =>

@@ -6,6 +6,7 @@ import './enexia-workspace-tests.mjs';
 import './enexia-entity-tests.mjs';
 import './enexia-insight-tests.mjs';
 import './enexia-copilot-tests.mjs';
+import './enexia-agent-tests.mjs';
 import './enexia-hardening-tests.mjs';
 import './enexia-exchange-tests.mjs';
 import './enexia-workflow-tests.mjs';

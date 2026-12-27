@@ -43,6 +43,7 @@ export function AssetDetail({
   entities,
   insights,
   copilot,
+  agents,
   open,
   back,
   changed,
@@ -52,6 +53,7 @@ export function AssetDetail({
   role: string;
   entities?: boolean;
   insights?: boolean;
+  agents?: boolean;
   copilot?: "local" | "groq";
   open: (id: string) => void;
   back: () => void;
@@ -175,7 +177,7 @@ export function AssetDetail({
       {entities && a.lifecycle_status === "Published" && a.verification_status === "Verified"
         && a.classification === "Shareable" && a.evidence.length > 0 &&
         (!a.next_review_at || a.next_review_at.slice(0, 10) >= new Date().toISOString().slice(0, 10)) && (
-          <EntityLinks copilot={copilot} insights={insights} key={a.id + ":" + a.version} host="atlas" workspaceId={a.workspace_id}
+          <EntityLinks agents={agents} copilot={copilot} insights={insights} key={a.id + ":" + a.version} host="atlas" workspaceId={a.workspace_id}
             assetId={a.id} version={a.version} title={a.title} />
         )}
       <div className="tabs">

@@ -218,6 +218,7 @@ export function application(
               ? { discovery: true } : {}),
             ...(p.organization && permits(p.policy, "links") && exchange?.entityRoute(p.organization.id, w.id)
               ? { entities: true, ...exchange.copilot?.capability(p.organization.id, p.policy),
+                ...(permits(p.policy, "agents") && exchange.agentEnabled(p.organization.id, w.id) ? { agents: true } : {}),
                 ...(permits(p.policy, "insights") ? { insights: true } : {}) } : {}),
           })),
         };

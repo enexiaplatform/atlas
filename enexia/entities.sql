@@ -180,4 +180,151 @@ end;
 $$;
 revoke all on function enexia_private.insight_graph(uuid,uuid,uuid,text,jsonb)
   from public,anon,authenticated,service_role;
+-- Private agent execution is an independent, explicitly provisioned path.
+-- Only the authenticated control function can call it. The plan holds pins
+-- and indexes, never prompts, customer names, model prose or document text.
+create table enexia_private.agent_runs (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null, provider_id uuid not null, user_id uuid not null, workspace_id uuid not null,
+  workflow_id text not null default 'enexia.agent.review.v1' check(workflow_id='enexia.agent.review.v1'),
+  asset_id uuid not null, version int not null, policy_revision int not null,
+  preview text not null, graph_hash bytea not null, pins jsonb not null, steps jsonb not null,
+  topic text not null check(topic in ('brief','risks','deadlines')), records jsonb not null,
+  origin text not null, resolved_by text, created_at timestamptz not null default clock_timestamp(),
+  expires_at timestamptz not null default clock_timestamp()+interval '5 minutes', resolved_at timestamptz,
+  state text not null check(state in ('pending','cancelled','completed','blocked','unchanged','expired','superseded')),
+  foreign key(org_id,user_id) references enexia_private.entity_owners(org_id,user_id) on delete cascade,
+  foreign key(org_id,provider_id,workflow_id,workspace_id) references enexia_private.routes on delete cascade
+);
+create index agent_run_history on enexia_private.agent_runs(org_id,user_id,workspace_id,asset_id,version,created_at desc);
+alter table enexia_private.agent_runs enable row level security;
+revoke all on enexia_private.agent_runs from public,anon,authenticated,service_role;
+
+create function enexia_private.review_agent(tenant uuid, provider uuid, person uuid, client text, rev int, cmd jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  req jsonb := cmd->'request';
+  act text := req->>'action';
+  space_id uuid := (req->>'workspaceId')::uuid;
+  asset uuid := (req#>>'{document,id}')::uuid;
+  ver int := (req#>>'{document,version}')::int;
+  refs jsonb := cmd->'pins';
+  targets jsonb := cmd->'sources';
+  watch_key constant text := 'atlas.reference.review.v1';
+  agent_key constant text := 'enexia.agent.review.v1';
+  graph jsonb;
+  stamp bytea;
+  proposal enexia_private.agent_runs%rowtype;
+  planned jsonb := '[]'::jsonb;
+  idx int;
+  pin jsonb;
+  present boolean;
+  additions int := 0;
+  at_limit boolean;
+  result jsonb;
+begin
+  if req->>'schema' is distinct from agent_key or act is null or act not in ('propose','approve','cancel','status')
+     or (req->>'digest' ~ '^[0-9a-f]{64}$') is not true
+     or (act='approve' and req->'approved' is distinct from 'true'::jsonb)
+     or (jsonb_array_length(refs) between 1 and 4) is not true
+     or refs->0 is distinct from jsonb_build_object('assetId',asset,'version',ver) then
+    raise exception 'Invalid agent command' using errcode='42501';
+  end if;
+  -- Require both the new agent route and the original review workflow.
+  perform 1 from enexia_private.routes a join enexia_private.routes w using(org_id,provider_id,workspace_id)
+    where a.org_id=tenant and a.provider_id=provider and a.workspace_id=space_id
+      and a.workflow_id=agent_key and w.workflow_id=watch_key for share of a,w;
+  if not found then raise exception 'Agent unavailable' using errcode='42501'; end if;
+  -- Same locks as manual watch additions and link edits. No network I/O
+  -- occurs in this transaction. A competing approval sees the receipt.
+  perform pg_advisory_xact_lock(hashtextextended(person::text || tenant::text || watch_key,0));
+  perform pg_advisory_xact_lock(hashtextextended(jsonb_build_array(tenant,person,space_id,asset,ver)::text,9));
+  graph := enexia_private.insight_graph(tenant,provider,person,client,
+    jsonb_build_object('schema','enexia.insights.v1','workspaceId',space_id,'document',req->'document'));
+  stamp := sha256(convert_to(graph::text,'UTF8'));
+  if act in ('propose','approve') then
+    if (jsonb_array_length(targets) between 1 and 4) is not true
+       or (jsonb_array_length(req->'records') between 1 and 5) is not true
+       or jsonb_array_length(targets)<>(select count(distinct value) from jsonb_array_elements(targets)) then
+      raise exception 'Invalid steps' using errcode='42501';
+    end if;
+    perform 1 from enexia_private.watches w
+      where w.user_id=person and w.org_id=tenant and w.provider_id=provider and w.workflow_id=watch_key for update;
+    for idx in select value::int from jsonb_array_elements_text(targets) loop
+      pin := refs->idx;
+      if idx is null or idx<0 or pin is null or not exists(
+        select 1 from jsonb_array_elements(graph) r cross join lateral jsonb_array_elements(r->'observations') o
+          where r->>'label' is not null and o->>'assetId'=pin->>'assetId' and o->'version'=pin->'version'
+      ) then raise exception 'Unlinked step' using errcode='42501'; end if;
+      select exists(select 1 from enexia_private.watches w
+        where w.user_id=person and w.org_id=tenant and w.provider_id=provider and w.workflow_id=watch_key
+          and w.workspace_id=space_id and w.asset_id=(pin->>'assetId')::uuid and w.version=(pin->>'version')::int)
+        into present;
+      planned := planned || jsonb_build_array(jsonb_build_object('source',idx,'existing',present));
+      if not present then additions := additions+1; end if;
+    end loop;
+    select count(*)+additions>5 into at_limit from enexia_private.watches w
+      where w.user_id=person and w.org_id=tenant and w.provider_id=provider and w.workflow_id=watch_key;
+  end if;
+
+  select * into proposal from enexia_private.agent_runs r
+    where r.org_id=tenant and r.user_id=person and r.provider_id=provider and r.workspace_id=space_id
+      and r.workflow_id=agent_key and r.asset_id=asset and r.version=ver
+    order by r.created_at desc,r.id limit 1 for update;
+  if proposal.state='pending' and proposal.expires_at<=clock_timestamp() then
+    update enexia_private.agent_runs set state='expired' where id=proposal.id returning * into proposal;
+  end if;
+  if act='propose' then
+    if proposal.state='pending' then
+      update enexia_private.agent_runs set state='superseded' where id=proposal.id;
+    end if;
+    insert into enexia_private.agent_runs(org_id,provider_id,user_id,workspace_id,asset_id,version,
+      policy_revision,preview,graph_hash,pins,steps,topic,records,origin,state)
+    values(tenant,provider,person,space_id,asset,ver,rev,req->>'digest',stamp,refs,planned,
+      req->>'topic',req->'records',client,
+      case when additions=0 then 'unchanged' when at_limit then 'blocked' else 'pending' end)
+    returning * into proposal;
+    delete from enexia_private.agent_runs where id in (
+      select r.id from enexia_private.agent_runs r where r.org_id=tenant and r.user_id=person
+        and r.workspace_id=space_id and r.asset_id=asset and r.version=ver
+        order by r.created_at desc,r.id offset 20
+    );
+  elsif proposal.id is null or proposal.policy_revision<>rev or proposal.preview<>req->>'digest'
+      or proposal.graph_hash<>stamp or proposal.pins<>refs then
+    if act<>'status' then raise exception 'Refresh required' using errcode='PT409'; end if;
+    return jsonb_build_object('schema',agent_key,'digest',req->>'digest','run',null);
+  elsif act in ('approve','cancel') then
+    if proposal.id is distinct from (req->>'id')::uuid then
+      raise exception 'Proposal unavailable' using errcode='PT409';
+    end if;
+    if act='approve' and (proposal.topic is distinct from req->>'topic'
+       or proposal.records is distinct from req->'records' or targets is distinct from
+          (select jsonb_agg(x->'source' order by n) from jsonb_array_elements(proposal.steps) with ordinality s(x,n))) then
+      raise exception 'Approval mismatch' using errcode='PT409';
+    end if;
+    if proposal.state='pending' then
+      if act='approve' then
+        if at_limit or proposal.steps<>planned or proposal.expires_at<=clock_timestamp() then
+          raise exception 'Refresh required' using errcode='PT409';
+        end if;
+        insert into enexia_private.watches(user_id,org_id,provider_id,workflow_id,workspace_id,asset_id,version)
+          select person,tenant,provider,watch_key,space_id,
+            (refs->((step->>'source')::int)->>'assetId')::uuid,
+            (refs->((step->>'source')::int)->>'version')::int
+          from jsonb_array_elements(proposal.steps) step where step->'existing'='false'::jsonb;
+      end if;
+      update enexia_private.agent_runs set state=case when act='approve' then 'completed' else 'cancelled' end,
+        resolved_by=client,resolved_at=clock_timestamp() where id=proposal.id returning * into proposal;
+    elsif not ((act='approve' and proposal.state='completed') or (act='cancel' and proposal.state='cancelled')) then
+      raise exception 'Already resolved' using errcode='PT409';
+    end if;
+  end if;
+  result := jsonb_build_object('id',proposal.id,'state',proposal.state,'topic',proposal.topic,
+    'records',proposal.records,'steps',proposal.steps,'origin',proposal.origin,'resolvedBy',proposal.resolved_by,
+    'expiresAt',floor(extract(epoch from proposal.expires_at)*1000)::bigint);
+  return jsonb_build_object('schema',agent_key,'digest',proposal.preview,'run',result);
+end;
+$$;
+revoke all on function enexia_private.review_agent(uuid,uuid,uuid,text,int,jsonb)
+  from public,anon,authenticated,service_role;
 commit;

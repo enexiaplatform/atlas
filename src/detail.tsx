@@ -41,6 +41,7 @@ export function AssetDetail({
   base,
   role,
   entities,
+  insights,
   open,
   back,
   changed,
@@ -49,6 +50,7 @@ export function AssetDetail({
   base: string;
   role: string;
   entities?: boolean;
+  insights?: boolean;
   open: (id: string) => void;
   back: () => void;
   changed: () => void;
@@ -171,7 +173,7 @@ export function AssetDetail({
       {entities && a.lifecycle_status === "Published" && a.verification_status === "Verified"
         && a.classification === "Shareable" && a.evidence.length > 0 &&
         (!a.next_review_at || a.next_review_at.slice(0, 10) >= new Date().toISOString().slice(0, 10)) && (
-          <EntityLinks key={a.id + ":" + a.version} host="atlas" workspaceId={a.workspace_id}
+          <EntityLinks insights={insights} key={a.id + ":" + a.version} host="atlas" workspaceId={a.workspace_id}
             assetId={a.id} version={a.version} title={a.title} />
         )}
       <div className="tabs">

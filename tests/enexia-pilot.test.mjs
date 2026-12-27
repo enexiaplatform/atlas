@@ -136,6 +136,12 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
     if (p_command.action === "inspect") return Response.json({ features: rights.features });
     assert.ok(ticket && ticket === options.headers["x-enexia-ticket"]);
     if (p_command.action === "access") return Response.json(rights);
+    if (p_command.action === "insights") {
+      const { id, version } = p_command.request.document;
+      assert.equal(id, teams[0].pin.assetId);
+      return Response.json([{ kind: "account", label: "Example",
+        observations: [{ assetId: id, version, relation: "supports" }] }]);
+    }
     if (p_command.action === "entities") {
       assert.equal(p_command.request.action, "list");
       assert.equal(p_command.request.document.id, teams[0].pin.assetId);
@@ -192,6 +198,24 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
   assert.equal((await links({ workspaceId: randomUUID() })).status, 404);
   assert.equal((await links({}, { origin: "https://foreign.example.test" })).status, 403);
   assert.equal((await control({ action: "entities", request: {} })).status, 400);
+  const review = (patch = {}, extra = {}) => send(origin + "/api/enexia/insights", {
+    method: "POST", headers: { cookie, origin, "content-type": "application/json", ...extra },
+    body: JSON.stringify({ schema: "enexia.insights.v1", workspaceId: teams[0].pin.workspaceId,
+      document: { app: "atlas", kind: "document", id: teams[0].pin.assetId, version: teams[0].pin.version }, ...patch }),
+  });
+  assert.equal((await review()).status, 404);
+  assert.equal((await me()).status, 200);
+  rights.features.push("insights");
+  assert.equal((await (await me()).json()).workspaces[0].insights, true);
+  assert.equal((await review({ workspaceId: randomUUID() })).status, 404);
+  assert.equal((await review({ subject: idp.userId })).status, 400);
+  assert.equal((await review({}, { origin: "https://foreign.example.test" })).status, 403);
+  assert.equal((await control({ action: "insights", request: {} })).status, 400);
+  const report = await (await review()).json();
+  assert.equal(report.records[0].signal, "due");
+  assert.equal(report.sources[0].evidenceCount, 1);
+  rights.features = ["references", "insights"];
+  assert.equal((await review()).status, 404);
   rights.features = [];
   await assert.rejects(client.call("resolve", session, teams[0].pin));
   assert.equal((await me()).status, 200);

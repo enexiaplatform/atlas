@@ -217,7 +217,7 @@ export function application(
             ...(p.organization && permits(p.policy, "discovery") && exchange?.discovery?.enabled(p.organization.id, w.id)
               ? { discovery: true } : {}),
             ...(p.organization && permits(p.policy, "links") && exchange?.entityRoute(p.organization.id, w.id)
-              ? { entities: true } : {}),
+              ? { entities: true, ...(permits(p.policy, "insights") ? { insights: true } : {}) } : {}),
           })),
         };
       }),

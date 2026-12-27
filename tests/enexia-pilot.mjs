@@ -32,9 +32,9 @@ async function seedTeam(db, issuer, org) {
     await scoped(c, admin.user, workspaceId, true);
     return run(c);
   });
-  const pin = await write(async (c) => {
+  const publish = title => write(async (c) => {
     let asset = await create(c, admin.org, {
-      title: "Pilot reference · " + org.name, domain: "Market Intelligence", asset_type: "Research Report",
+      title, domain: "Market Intelligence", asset_type: "Research Report",
       classification: "Shareable", description: "Private pilot notes",
       next_review_at: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
     });
@@ -49,6 +49,7 @@ async function seedTeam(db, issuer, org) {
     }
     return { workspaceId, assetId: asset.id, version: asset.version };
   });
+  const pin = await publish("Pilot reference · " + org.name);
   const revoke = (id) => db.tx(async (c) => {
     await c.query("delete from memberships where workspace_id=$1 and principal_id=$2", [workspaceId, id]);
   });
@@ -58,8 +59,9 @@ async function seedTeam(db, issuer, org) {
       organizationId: org.id, workspaceId, entities: true, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
     },
-    withdraw: () => write(async (c) => {
-      await change(c, "reviewer", pin.assetId, pin.version, "review",
+    compare: () => publish("Independent assessment"),
+    withdraw: (target = pin) => write(async (c) => {
+      await change(c, "reviewer", target.assetId, target.version, "review",
         { lifecycle_status: "Draft", verification_status: "Unverified" });
     }),
     revokePerson: () => revoke(person),

@@ -1,3 +1,4 @@
+import { insightRequest, reviewLinks } from "../enexia/insights.mjs";
 import { entityCommand } from "../enexia/entities.mjs";
 import { permits } from "../enexia/administration.mjs";
 import { discoveryProvider, discover, mountDiscovery } from "./discovery.mjs";
@@ -206,35 +207,52 @@ function inboxRoute(app, db, auth, sso, exchange, host) {
 // Backlinks belong to the viewer. Even a workspace editor cannot select
 // another person's records. Only Memoire can offer and approve candidates.
 function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
-  app.post("/api/enexia/links", express.json({ limit: "2kb", inflate: false }), async (req, res) => {
+  const json = express.json({ limit: "2kb", inflate: false });
+  const handle = (reviewing) => async (req, res) => {
     if (req.headers.host !== host || req.headers.origin !== sso.origin ||
         req.headers.authorization !== undefined || !req.is("application/json") || Object.keys(req.query).length ||
         (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
       fail(403, "Invalid link request");
     let input;
-    try { input = entityCommand("atlas", req.body); }
+    try { input = reviewing ? insightRequest(req.body) : entityCommand("atlas", req.body); }
     catch { fail(400, "Invalid link request"); }
     const { workspaceId, document } = input;
-    const authorizeLink = async c => {
+    const anchor = { assetId: document.id, version: document.version };
+    const authorizeLink = async (c, pin) => {
       const p = await auth(c, req, true);
       const organizationId = p.organization?.id;
       const grant = exchange.entityRoute(organizationId, workspaceId);
-      if (!grant || !sso.policy || !permits(p.policy, "links") || p.kind !== "person" ||
+      if (!grant || !sso.policy || !permits(p.policy, reviewing ? "insights" : "links") || p.kind !== "person" ||
           grant.localId !== sso.localId(organizationId)) unavailable();
       const { subject } = await first(c, "select subject from principals where id=$1", [p.id]);
       await scopePerson(c, subject, workspaceId, grant.localId, grant.consumerId);
-      await resolve(c, { assetId: document.id, version: document.version });
-      return { organizationId, subject };
+      const metadata = await resolve(c, pin);
+      return { actor: { organizationId, subject }, metadata };
     };
-    const actor = await db.tx(authorizeLink);
+    const { actor } = await db.tx(c => authorizeLink(c, anchor));
+    const check = async pin => {
+      const fresh = await db.tx(c => authorizeLink(c, pin));
+      if (fresh.actor.subject !== actor.subject || fresh.actor.organizationId !== actor.organizationId) unavailable();
+      return fresh.metadata;
+    };
+    if (reviewing) {
+      try {
+        const report = await reviewLinks(input, {
+          read: request => sso.policy({ ...actor, session: sessionId(req) }, { action: "insights", request }),
+          resolve: check,
+        });
+        return res.json(report);
+      } catch { unavailable(); }
+    }
     let result;
     try {
       result = await sso.policy({ ...actor, session: sessionId(req) }, { action: "entities", request: input });
     } catch { unavailable(); }
-    const fresh = await db.tx(authorizeLink);
-    if (fresh.subject !== actor.subject || fresh.organizationId !== actor.organizationId) unavailable();
+    await check(anchor);
     res.json(result);
-  });
+  };
+  app.post("/api/enexia/links", json, handle(false));
+  app.post("/api/enexia/insights", json, handle(true));
 }
 
 export function mountExchange(app, db, auth, sso, exchange, sessionId) {

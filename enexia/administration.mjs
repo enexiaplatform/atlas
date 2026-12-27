@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { exact, requireValid, uuid } from './contracts.mjs';
 import { entityCommand, entityReply } from './entities.mjs';
+import { insightRequest, insightGraph } from './insights.mjs';
 import { directory } from './identity.mjs';
 
 const apps = ['memoire', 'atlas'];
-const features = ['references', 'automation', 'activity', 'discovery', 'links'];
+const features = ['references', 'automation', 'activity', 'discovery', 'links', 'insights'];
 const roles = ['member', 'auditor', 'admin', 'owner'];
 
 // Only the server may bind a session, select a provider, or inspect a delegated
@@ -49,8 +50,9 @@ export function command(value) {
 }
 
 export function permits(rights, feature) {
-  if (!rights) return feature !== 'links'; // Legacy host with the management gate disabled.
+  if (!rights) return feature !== 'links' && feature !== 'insights'; // Legacy host with the management gate disabled.
   return features.includes(feature) && rights.features.includes(feature)
+    && (feature !== 'insights' || permits(rights, 'links'))
     && (feature !== 'links' || rights.features.includes('references'))
     && (feature !== 'activity' || rights.features.includes('automation'));
 }
@@ -90,6 +92,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       requireValid(input.expected === organizationId && linked(organizationId, input.target));
     }
     requireValid(input.action !== 'landing');
+    if (input.action === 'insights') insightRequest(input.request);
     if (input.action === 'entities') entityCommand(app, input.request);
     const org = orgs.get(organizationId);
     requireValid(org && subject?.startsWith(issuer + '#'));
@@ -115,6 +118,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       status: response.status === 409 ? 409 : 403,
     });
     const data = await response.json();
+    if (input.action === 'insights') return insightGraph(input.request, data);
     if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {
       exact(data, ['hint']);

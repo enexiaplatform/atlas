@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { entityTypes, relations, type Action, type Candidate, type Edge, type Kind, type Relation } from '../../enexia/entities.mjs';
 import { loadEntities, type LinkScope } from './entities';
+import { InsightReview } from './InsightReview';
+import { loadInsights } from './insights';
+import type { Report } from '../../enexia/insights.mjs';
 import './entities.css';
 
 const labels: Record<Kind, string> = { account: 'Account', contact: 'Contact', stakeholder: 'Stakeholder',
@@ -9,10 +12,11 @@ const labels: Record<Kind, string> = { account: 'Account', contact: 'Contact', s
 const verbs: Record<Relation, string> = { related: 'is related to', supports: 'supports', contradicts: 'contradicts' };
 type Proposal = { text: string; action: Action };
 
-export function EntityLinks(scope: LinkScope & { title: string }) {
+export function EntityLinks(scope: LinkScope & { title: string; insights?: boolean }) {
   const region = useId();
   const current = useRef<AbortController | null>(null);
   const [open, expand] = useState(false);
+  const [report, display] = useState<Report>();
   const [edges, show] = useState<Edge[]>([]);
   const [choices, offer] = useState<Candidate[]>([]);
   const [proposal, confirm] = useState<Proposal>();
@@ -29,6 +33,7 @@ export function EntityLinks(scope: LinkScope & { title: string }) {
   function clear() {
     current.current?.abort();
     current.current = null;
+    display(undefined);
     show([]);
     offer([]);
     confirm(undefined);
@@ -54,17 +59,27 @@ export function EntityLinks(scope: LinkScope & { title: string }) {
     return () => window.clearTimeout(timer);
   }, [open]);
 
-  async function run(action: Action) {
+  async function run(action: Action | { action: 'insights' }) {
     if (current.current) return;
     const job = new AbortController();
     current.current = job;
     expand(true);
     wait(true);
+    display(undefined);
     fail(false);
     confirm(undefined);
     offer([]);
     say('Checking access…');
     try {
+      if (action.action === 'insights') {
+        show([]);
+        setQuery('');
+        const review = await loadInsights(scope, job.signal);
+        if (job.signal.aborted) return;
+        display(review);
+        say('');
+        return;
+      }
       const rows = await loadEntities(scope, action, job.signal);
       if (job.signal.aborted) return;
       if (action.action === 'find') {
@@ -95,10 +110,11 @@ export function EntityLinks(scope: LinkScope & { title: string }) {
     </button>
     {open && <section id={region} aria-label="My record links">
       <div className="el-head"><h3>My links · v{scope.version}</h3>
-        <button type="button" disabled={busy} onClick={() => void run({ action: 'list' })}>Refresh links</button></div>
+        <button type="button" disabled={busy} onClick={() => void run({ action: 'list' })}>{report ? 'Back to links' : 'Refresh links'}</button></div>
       <p>Only you can see these links in this organization.</p>
       <p role={error ? 'alert' : 'status'}>{message}</p>
-      {!busy && !error && (proposal ? <div className="el-review">
+      {report && scope.insights && <InsightReview report={report} refresh={() => void run({ action: 'insights' })} />}
+      {!busy && !error && !report && (proposal ? <div className="el-review">
         <strong>{proposal.text}</strong>
         <p>{proposal.action.action === 'attach'
           ? 'Only the record type and current name appear in Atlas. The original stays in Memoire.'
@@ -107,6 +123,8 @@ export function EntityLinks(scope: LinkScope & { title: string }) {
         <button type="button" className="el-primary" onClick={() => void run(proposal.action)}>
           {proposal.action.action === 'attach' ? 'Confirm link' : 'Confirm removal'}</button>
       </div> : <>
+        {scope.insights && edges.length > 0 && <button type="button" className="el-primary"
+          onClick={() => void run({ action: 'insights' })}>Review linked evidence</button>}
         {!edges.length && <p>No records linked to this version.</p>}
         {edges.map(row => <div className="el-item" key={row.id}>
           <div><small>Document {verbs[row.relation]} · {labels[row.kind]}</small>

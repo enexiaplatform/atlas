@@ -1,4 +1,4 @@
-# Enexia v9 · Shared Data Model and Entity Linking
+# Enexia v10 · Cross-App Intelligence and Insights
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,40 @@ checks, domain model and deployment. The local app switcher uses only presentati
 Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Private evidence review in the managed pilot
+
+Use a fresh isolated issuer as described below. The organization owner must
+enable Cross-app insights under Applications. This is off by default and
+requires both links and references. The same personal grant, entity route
+and workspace checks apply. In either app open Linked Memoire records on
+a verified release, choose Review linked evidence and expand a result.
+Needs review filters the list. Recheck fetches new evidence. Back to links
+rechecks the live list before offering any changes.
+
+The versioned enexia.insights.v1 POST takes only a workspace and an
+app-qualified document version. Memoire uses /api/commercial?resource=enexia-insights
+and Atlas uses /api/enexia/insights. A scoped issuer read groups the viewer's
+links by exact Memoire revision. Each result starts on the current release.
+At most three other recently linked releases are considered per request
+within the same workspace. The hosts independently resolve those versions
+and omit unavailable comparisons. Totals cover only verified sources.
+The server rechecks the selected release and the issuer snapshot before
+responding. No names or source IDs enter the signed Atlas resolve requests.
+
+The rules use explicit relationship tags. Mixed means both supports and
+contradicts on the same record revision, even if assigned to one document.
+A contradiction alone, an unavailable record, supporting material due for
+review within seven UTC days and context-only links also prompt a check.
+Evidence counts belong to documents. They do not score a claim or determine
+which source is correct. Reviews make no writes, use no model or external
+analytics, and are discarded when hidden, closed or expired.
+
+To onboard another product, register its entities and scoped grants first.
+Supply principal-bound read and resolve adapters to the shared reviewLinks
+function. Extend the positive allowlists and validators alongside the
+issuer projection and add cross-tenant and revocation fixtures before
+advertising the capability. No third app is enabled in v10.
 
 ## Private links in the managed pilot
 
@@ -46,7 +80,7 @@ activating the app. Schema registration grants no access.
 
 ## Workspace Home in the managed pilot
 
-Use a fresh disposable issuer with the v9 administration initializer below.
+Use a fresh disposable issuer with the v10 administration initializer below.
 On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
 Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
 mapping app keys to distinct HTTPS origins, including the host itself. Use

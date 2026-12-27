@@ -126,4 +126,58 @@ begin
 end;
 $$;
 revoke all on function enexia_private.entity_command(uuid,uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
+-- Personal, read-only graph for the two host adapters. Only an approved
+-- link on the requested release can seed a comparison. A name is not a key.
+create index entity_links_by_revision on enexia_private.entity_links
+  (org_id,user_id,workspace_id,record_app,record_kind,record_ref,created_at desc);
+
+create function enexia_private.insight_graph(tenant uuid, provider uuid, person uuid, client text, input jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  space_id uuid := (input->>'workspaceId')::uuid;
+  asset uuid := (input#>>'{document,id}')::uuid;
+  source_rows jsonb;
+  graph jsonb;
+begin
+  if input->>'schema' is distinct from 'enexia.insights.v1' then
+    raise exception 'Review unavailable' using errcode='42501';
+  end if;
+  -- Reuse owner, route and provider checks and the live source projection.
+  source_rows := enexia_private.entity_command(tenant,provider,person,client,
+    jsonb_build_object('schema','enexia.entities.v1','action','list',
+      'workspaceId',space_id,'document',input->'document'))->'items';
+  with anchor as (
+    select l.record_kind,l.record_ref,p.label,l.document_id,l.document_version,l.relation
+    from jsonb_to_recordset(source_rows) as p(id uuid,label text)
+    join enexia_private.entity_links l on l.id=p.id
+    where l.org_id=tenant and l.provider_id=provider and l.workspace_id=space_id and l.user_id=person
+      and l.document_id=asset and l.document_version=(input#>>'{document,version}')::int
+  ), seeds as (
+    select distinct record_kind,record_ref,label from anchor where label is not null
+  ), related as (
+    select l.record_kind,l.record_ref,s.label,l.document_id,l.document_version,l.relation,l.created_at
+    from seeds s join enexia_private.entity_links l using(record_kind,record_ref)
+    where l.org_id=tenant and l.provider_id=provider and l.workspace_id=space_id and l.user_id=person
+      and l.record_app='memoire' and l.document_app='atlas' and l.document_id<>asset
+  ), recent as (
+    select document_id,document_version from related group by document_id,document_version
+      order by max(created_at) desc,document_id,document_version limit 3
+  ), combined as (
+    select * from anchor
+    union all
+    select r.record_kind,r.record_ref,r.label,r.document_id,r.document_version,r.relation
+      from related r join recent using(document_id,document_version)
+  ), grouped as (
+    select record_kind,record_ref,label,
+      jsonb_agg(jsonb_build_object('assetId',document_id,'version',document_version,'relation',relation)
+        order by document_id,document_version,relation) as observations
+    from combined group by record_kind,record_ref,label
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('kind',record_kind,'label',label,'observations',observations)
+    order by record_kind,record_ref),'[]'::jsonb) into graph from grouped;
+  return graph;
+end;
+$$;
+revoke all on function enexia_private.insight_graph(uuid,uuid,uuid,text,jsonb)
+  from public,anon,authenticated,service_role;
 commit;

@@ -444,6 +444,7 @@ function Shell({
               base={base}
               role={w.role}
               entities={w.entities}
+              insights={w.insights}
               open={open}
               back={() => {
                 history.pushState(null, "", location.pathname);

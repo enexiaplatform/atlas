@@ -3,6 +3,7 @@ import { entries, snapshot, unread } from '../src/enexia/activity.ts';
 import './enexia-identity-tests.mjs';
 import './enexia-admin-tests.mjs';
 import './enexia-workspace-tests.mjs';
+import './enexia-entity-tests.mjs';
 import './enexia-exchange-tests.mjs';
 import './enexia-workflow-tests.mjs';
 import { fixture } from './enexia-idp-fixture.mjs';

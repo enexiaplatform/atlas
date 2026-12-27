@@ -6,7 +6,7 @@ import './admin.css';
 
 const tabs = ['Members', 'Organization', 'Applications', 'Audit'] as const;
 const integrations = { references: 'Reference previews', automation: 'Review watches',
-  activity: 'Activity center', discovery: 'Unified search' };
+  activity: 'Activity center', discovery: 'Unified search', links: 'Entity links' };
 const products = (Object.keys(apps) as (keyof typeof apps)[])
   .filter((key): key is ActiveApp => apps[key].available);
 type Change = { body: Record<string, unknown>; summary: string };
@@ -122,7 +122,7 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
           </>}
           {tab === 'Applications' && <>
             <p>Organization limits apply to all members. Use the other app to disable this host.
-              Activity also requires review watches.</p>
+              Activity requires review watches. Entity links require reference previews.</p>
             {[...products.map(key => ({ key, label: apps[key].name, active: data.apps.includes(key) })),
               ...Object.entries(integrations).map(([key, label]) => ({ key, label, active: data.features.includes(key) }))]
               .map(({ key, label, active }) => <div key={key} className="ena-line ena-rule">

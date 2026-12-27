@@ -62,7 +62,7 @@ export function application(
       next();
     },
   );
-  if (exchange) mountExchange(app, db, auth, sso, exchange);
+  if (exchange) mountExchange(app, db, auth, sso, exchange, req => sessionId(req));
   app.use("/api", express.json({ limit: "6mb" }));
   const sessionId = (req) =>
     /^atlas_session=([A-Za-z0-9_-]{43}|e1\.[A-Za-z0-9_-]{43}\.[a-f0-9]{64})$/.exec(
@@ -212,8 +212,13 @@ export function application(
             c,
             "select w.*,m.role from memberships m join workspaces w on w.id=m.workspace_id where principal_id=$1 and ($2::uuid is null or (w.organization_id=$2 and m.role <> 'consumer')) order by w.name",
             [p.id, p.organization ? sso.localId(p.organization.id) : null],
-          )).map(w => p.organization && permits(p.policy, "discovery") && exchange?.discovery?.enabled(p.organization.id, w.id)
-            ? { ...w, discovery: true } : w),
+          )).map(w => ({
+            ...w,
+            ...(p.organization && permits(p.policy, "discovery") && exchange?.discovery?.enabled(p.organization.id, w.id)
+              ? { discovery: true } : {}),
+            ...(p.organization && permits(p.policy, "links") && exchange?.entityRoute(p.organization.id, w.id)
+              ? { entities: true } : {}),
+          })),
         };
       }),
     ),

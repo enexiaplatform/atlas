@@ -175,7 +175,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot','workspace','launch') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch','entities') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -191,6 +191,12 @@ begin
     insert into enexia_private.policy_sessions values
       (tenant,p_user,sha256(convert_to(proof,'UTF8')),least(now()+interval '8 hours',to_timestamp((claims->>'exp')::bigint)));
     return rights;
+  end if;
+  if op='entities' then
+    if not (rights->'features' @> '["links","references"]'::jsonb) then
+      raise exception 'Linking unavailable' using errcode='42501';
+    end if;
+    return enexia_private.entity_command(tenant,p_provider,p_user,p_app,p_command->'request');
   end if;
   if op='inspect' then return jsonb_build_object('features',rights->'features'); end if;
   if op='access' then return rights; end if;
@@ -242,7 +248,7 @@ begin
       choice := p_command->>'key';
       if choice in ('memoire','atlas') and choice<>p_app then
         choices := pol.apps;
-      elsif choice in ('references','automation','activity','discovery') then
+      elsif choice in ('references','automation','activity','discovery','links') then
         choices := pol.features;
       else raise exception 'Setting unavailable' using errcode='42501'; end if;
       object_id := choice;

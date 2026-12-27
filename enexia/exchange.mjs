@@ -76,7 +76,8 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     consumers.add(consumerId);
     secrets.add(secret);
     const workflows = allowedWorkflows(entry.workflows, workflowsEnabled, app);
-    catalog.set(workspaceId, { org, atlasOrigin, consumerId, key, consumerKey, workflows });
+    requireValid(entry.entities === undefined || typeof entry.entities === 'boolean');
+    catalog.set(workspaceId, { entities: entry.entities === true, org, atlasOrigin, consumerId, key, consumerKey, workflows });
   }
 
   function lookup(workspaceId, orgId, providerId, workflow) {
@@ -103,6 +104,12 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
   function searchRoute(organizationId, workspaceId) {
     const route = catalog.get(workspaceId);
     if (!route || route.org.id !== organizationId || !route.workflows.has(searchId)) return null;
+    return { consumerId: route.consumerId, providerId: route.org.providerId, localId: route.org.localId };
+  }
+
+  function entityRoute(organizationId, workspaceId) {
+    const route = catalog.get(workspaceId);
+    if (!route?.entities || route.org.id !== organizationId) return null;
     return { consumerId: route.consumerId, providerId: route.org.providerId, localId: route.org.localId };
   }
 
@@ -179,5 +186,5 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     return { message, signature: sign(context.key, 'response', context.url, request.requestId, message) };
   }
 
-  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call }) : Object.freeze({ verify, respond, centerEnabled, searchRoute });
+  return app === 'memoire' ? Object.freeze({ supports, canWatch, prepare, call, entityRoute }) : Object.freeze({ verify, respond, centerEnabled, searchRoute, entityRoute });
 }

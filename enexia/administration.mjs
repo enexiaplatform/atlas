@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { exact, requireValid, uuid } from './contracts.mjs';
+import { entityCommand, entityReply } from './entities.mjs';
 import { directory } from './identity.mjs';
 
 const apps = ['memoire', 'atlas'];
-const features = ['references', 'automation', 'activity', 'discovery'];
+const features = ['references', 'automation', 'activity', 'discovery', 'links'];
 const roles = ['member', 'auditor', 'admin', 'owner'];
 
 // Only the server may bind a session, select a provider, or inspect a delegated
@@ -48,8 +49,9 @@ export function command(value) {
 }
 
 export function permits(rights, feature) {
-  if (!rights) return true; // Legacy host with the management gate disabled.
+  if (!rights) return feature !== 'links'; // Legacy host with the management gate disabled.
   return features.includes(feature) && rights.features.includes(feature)
+    && (feature !== 'links' || rights.features.includes('references'))
     && (feature !== 'activity' || rights.features.includes('automation'));
 }
 
@@ -88,6 +90,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       requireValid(input.expected === organizationId && linked(organizationId, input.target));
     }
     requireValid(input.action !== 'landing');
+    if (input.action === 'entities') entityCommand(app, input.request);
     const org = orgs.get(organizationId);
     requireValid(org && subject?.startsWith(issuer + '#'));
     const userId = uuid(subject.slice(issuer.length + 1));
@@ -112,6 +115,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       status: response.status === 409 ? 409 : 403,
     });
     const data = await response.json();
+    if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {
       exact(data, ['hint']);
       return { href: origins.get(input.target) + '/#enexia-home=' + uuid(data.hint) };

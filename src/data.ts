@@ -32,6 +32,7 @@ export type Detail = Asset & {
 };
 export type Workspace = {
   discovery?: boolean;
+  entities?: boolean;
   id: string;
   name: string;
   role: string;

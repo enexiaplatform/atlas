@@ -136,6 +136,11 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
     if (p_command.action === "inspect") return Response.json({ features: rights.features });
     assert.ok(ticket && ticket === options.headers["x-enexia-ticket"]);
     if (p_command.action === "access") return Response.json(rights);
+    if (p_command.action === "entities") {
+      assert.equal(p_command.request.action, "list");
+      assert.equal(p_command.request.document.id, teams[0].pin.assetId);
+      return Response.json({ schema: "enexia.entities.v1", items: [] });
+    }
     if (p_command.action === "snapshot") return Response.json({
       ...rights, actor: p_user, members: [], audit: [], apps: ["atlas"], departments: [],
     });
@@ -173,6 +178,20 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
     subject: issuer + "#" + idp.userId, expiresAt: Math.floor(Date.now() / 1000) + 300 };
   assert.ok((await client.call("resolve", session, teams[0].pin)).title);
   await assert.rejects(client.call("inspect", session, teams[0].pin));
+  const links = (extra = {}, headers = {}) => send(origin + "/api/enexia/links", {
+    method: "POST", headers: { cookie, origin, "content-type": "application/json", ...headers },
+    body: JSON.stringify({ schema: "enexia.entities.v1", action: "list", workspaceId: teams[0].pin.workspaceId,
+      document: { app: "atlas", kind: "document", id: teams[0].pin.assetId, version: teams[0].pin.version }, ...extra }),
+  });
+  assert.equal((await links()).status, 404);
+  rights.features.push("links");
+  assert.equal((await (await me()).json()).workspaces[0].entities, true);
+  assert.deepEqual(await (await links()).json(), { schema: "enexia.entities.v1", items: [] });
+  assert.equal((await links({ action: "find", kind: "contact", query: "Pilot" })).status, 400);
+  assert.equal((await links({ organizationId: randomUUID() })).status, 400);
+  assert.equal((await links({ workspaceId: randomUUID() })).status, 404);
+  assert.equal((await links({}, { origin: "https://foreign.example.test" })).status, 403);
+  assert.equal((await control({ action: "entities", request: {} })).status, 400);
   rights.features = [];
   await assert.rejects(client.call("resolve", session, teams[0].pin));
   assert.equal((await me()).status, 200);

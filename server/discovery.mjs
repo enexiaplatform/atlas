@@ -1,4 +1,5 @@
-import { permits } from "../enexia/administration.mjs";
+import { readJson } from "../enexia/transport.mjs";
+import { currentGrant, permits } from "../enexia/administration.mjs";
 import express from "express";
 import { exact, results, uuid, validateInput } from "../enexia/contracts.mjs";
 import { fail, first, rows } from "./db.mjs";
@@ -36,7 +37,7 @@ export function discoveryProvider(env, exchange, send) {
       signal: AbortSignal.timeout(4500),
     });
     if (!response.ok || !response.headers.get("content-type")?.startsWith("application/json")) unavailable();
-    const data = await response.json();
+    const data = await readJson(response);
     if (!Array.isArray(data) || data.length > 5) unavailable();
     return data.map(row => {
       exact(row, ["id", "title", "category"]);
@@ -74,7 +75,8 @@ export async function discover(db, exchange, authorize, workspaceId, query) {
   } catch { unavailable(); }
   return db.tx(async c => {
     const fresh = await authorize(c);
-    if (fresh.subject !== actor.subject || fresh.organizationId !== actor.organizationId) unavailable();
+    if (fresh.subject !== actor.subject || fresh.organizationId !== actor.organizationId
+        || ((actor.policy || fresh.policy) && !currentGrant(actor.policy, fresh.policy, "discovery"))) unavailable();
     const data = { items: [...await atlasTitles(c, query), ...notes] };
     results(data);
     return data;
@@ -98,7 +100,7 @@ export function mountDiscovery(app, db, auth, sso, exchange, scopePerson) {
       if (!grant || grant.localId !== sso.localId(organizationId)) unavailable();
       const { subject } = await first(c, "select subject from principals where id=$1", [p.id]);
       await scopePerson(c, subject, workspaceId, grant.localId, grant.consumerId);
-      return { subject, organizationId };
+      return { subject, organizationId, policy: p.policy };
     };
     res.json(await discover(db, exchange, authorize, workspaceId, payload.query));
   });

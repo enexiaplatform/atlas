@@ -1,6 +1,6 @@
 import { insightRequest, reviewLinks } from "../enexia/insights.mjs";
 import { entityCommand } from "../enexia/entities.mjs";
-import { permits } from "../enexia/administration.mjs";
+import { currentGrant, permits } from "../enexia/administration.mjs";
 import { discoveryProvider, discover, mountDiscovery } from "./discovery.mjs";
 import express from "express";
 import { createExchange } from "../enexia/exchange.mjs";
@@ -34,8 +34,9 @@ async function authorize(c, auth, req, sso, verified, operation) {
   if (service.kind !== "consumer" || service.id !== consumerId ||
       sso.localId(request.organizationId) !== localOrganizationId) unavailable();
 
+  if (operation === "evidence" && !sso.policy) unavailable();
   if (sso.policy) {
-    const feature = { resolve: "references", events: "references", inspect: "automation",
+    const feature = { evidence: "insights", resolve: "references", events: "references", inspect: "automation",
       seen: "activity", activity: "activity", search: "discovery" }[operation];
     try {
       const rights = await sso.policy({ organizationId: request.organizationId, subject }, { action: "inspect" });
@@ -65,20 +66,35 @@ async function scopePerson(c, subject, workspaceId, localOrganizationId, consume
   if (role === "consumer") unavailable();
 }
 
-async function resolve(c, { assetId, version }) {
-  const data = await first(c, `
-    select a.title, a.domain, a.asset_type as "assetType",
+// One PostgreSQL snapshot for all the exact revisions in this workspace.
+// Only a confirmed absence drops a secondary. An execution error aborts the review.
+async function evidence(c, { assetId, version, related }) {
+  const requested = [{ assetId, version }, ...related];
+  const found = await rows(c, `
+    select a.id as "assetId", a.version, a.title, a.domain, a.asset_type as "assetType",
       to_char(a.next_review_at, 'YYYY-MM-DD') as "reviewDate",
       (select count(*)::int from evidence_records e
        where e.workspace_id = a.workspace_id and e.asset_id = a.id) as "evidenceCount"
-    from knowledge_assets a
-    where a.workspace_id = scope() and a.id = $1 and a.version = $2
+    from jsonb_to_recordset($1::jsonb) as pin("assetId" uuid, version int)
+    join knowledge_assets a on a.id=pin."assetId" and a.version=pin.version
+    where a.workspace_id = scope()
       and a.lifecycle_status = 'Published' and a.classification = 'Shareable'
       and a.verification_status = 'Verified'
       and (a.next_review_at is null or a.next_review_at >= (now() at time zone 'UTC')::date)`,
-    [assetId, version]);
-  if (!data || !data.evidenceCount) unavailable();
-  return data;
+    [JSON.stringify(requested)]);
+  const releases = new Map();
+  for (const { assetId: id, version: rev, ...meta } of found)
+    if (meta.evidenceCount > 0) releases.set(id + "/" + rev, meta);
+  const current = releases.get(assetId + "/" + version);
+  if (!current) unavailable();
+  return { current, related: related.flatMap(pin => {
+    const metadata = releases.get(pin.assetId + "/" + pin.version);
+    return metadata ? [{ ...pin, metadata }] : [];
+  }) };
+}
+
+async function resolve(c, pin) {
+  return (await evidence(c, { ...pin, related: [] })).current;
 }
 
 async function readPins(c, { assetId = null, version = null, after = "0" }, center = false) {
@@ -218,29 +234,33 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
     catch { fail(400, "Invalid link request"); }
     const { workspaceId, document } = input;
     const anchor = { assetId: document.id, version: document.version };
-    const authorizeLink = async (c, pin) => {
+    const feature = reviewing ? "insights" : "links";
+    const authorizeLink = async (c, pin, reader = resolve) => {
       const p = await auth(c, req, true);
       const organizationId = p.organization?.id;
       const grant = exchange.entityRoute(organizationId, workspaceId);
-      if (!grant || !sso.policy || !permits(p.policy, reviewing ? "insights" : "links") || p.kind !== "person" ||
+      if (!grant || !sso.policy || !permits(p.policy, feature) || p.kind !== "person" ||
           grant.localId !== sso.localId(organizationId)) unavailable();
       const { subject } = await first(c, "select subject from principals where id=$1", [p.id]);
       await scopePerson(c, subject, workspaceId, grant.localId, grant.consumerId);
-      const metadata = await resolve(c, pin);
-      return { actor: { organizationId, subject }, metadata };
+      const metadata = await reader(c, pin);
+      return { actor: { organizationId, subject }, policy: p.policy, metadata };
     };
-    const { actor } = await db.tx(c => authorizeLink(c, anchor));
-    const check = async pin => {
-      const fresh = await db.tx(c => authorizeLink(c, pin));
-      if (fresh.actor.subject !== actor.subject || fresh.actor.organizationId !== actor.organizationId) unavailable();
+    const { actor, policy, metadata } = await db.tx(c => authorizeLink(c, anchor));
+    const check = async (pin, reader) => {
+      const fresh = await db.tx(c => authorizeLink(c, pin, reader));
+      if (fresh.actor.subject !== actor.subject || fresh.actor.organizationId !== actor.organizationId
+          || !currentGrant(policy, fresh.policy, feature)) unavailable();
       return fresh.metadata;
     };
     if (reviewing) {
       try {
         const report = await reviewLinks(input, {
           read: request => sso.policy({ ...actor, session: sessionId(req) }, { action: "insights", request }),
-          resolve: check,
+          resolve: async () => metadata,
+          evidence: input => check(input, evidence),
         });
+        await check(anchor);
         return res.json(report);
       } catch { unavailable(); }
     }
@@ -266,7 +286,7 @@ export function mountExchange(app, db, auth, sso, exchange, sessionId) {
   if (sso.policy) mountEntityLinks(app, db, auth, sso, exchange, sessionId, host);
   mountDiscovery(app, db, auth, sso, exchange, scopePerson);
   const seen = (c, input) => acknowledge(c, input, "memoire");
-  for (const [operation, read] of Object.entries({ resolve, events, inspect, activity, seen, search: discover })) {
+  for (const [operation, read] of Object.entries({ evidence, resolve, events, inspect, activity, seen, search: discover })) {
     app.post("/api/enexia/v1/" + operation, async (req, res) => {
       if (req.headers.host !== host || req.headers.origin !== undefined ||
           req.headers.cookie !== undefined || req.headers["sec-fetch-site"] !== undefined ||

@@ -3,6 +3,8 @@ import type { Command, Kind, Relation } from './entities.mjs';
 export const insightSchema: 'enexia.insights.v1';
 export type ReviewRequest = Pick<Command, 'workspaceId' | 'document'> & { schema: typeof insightSchema };
 export type Signal = 'mixed' | 'challenged' | 'changed' | 'due' | 'context' | 'supported';
+type Release = Metadata & { domain: string; assetType: string };
+type Pin = { assetId: string; version: number };
 type Observation = { assetId: string; version: number; relation: Relation };
 type Graph = { kind: Kind; label: string | null; observations: Observation[] }[];
 type Metadata = { title: string; reviewDate: string | null; evidenceCount: number };
@@ -16,6 +18,7 @@ export function insightGraph(input: ReviewRequest, rows: unknown): Graph;
 export function insightReply(input: ReviewRequest, data: unknown): Report;
 export function reviewLinks(input: ReviewRequest, readers: {
   read: (input: ReviewRequest) => Promise<Graph>;
-  resolve: (pin: { workspaceId: string; assetId: string; version: number }) =>
-    Promise<Metadata & { domain: string; assetType: string }>;
+  resolve: (pin: Pin & { workspaceId: string }) => Promise<Release>;
+  evidence: (input: Pin & { workspaceId: string; related: Pin[] }) =>
+    Promise<{ current: Release; related: (Pin & { metadata: Release })[] }>;
 }): Promise<Report>;

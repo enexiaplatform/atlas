@@ -119,7 +119,7 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
   const idp = fixture({ apiKey: "sb_publishable_fixture" });
   const { issuer, fetchImpl } = idp;
   const organizations = [{ ...idp.org, userId: idp.userId }];
-  let ticket, suspended = false;
+  let ticket, suspended = false, revise = false;
   const rights = { role: "auditor", revision: 1, organization: "Example", features: ["references"] };
   async function controlFetch(url, options) {
     assert.equal(url, issuer + "/rest/v1/rpc/enexia_control");
@@ -137,6 +137,7 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
     assert.ok(ticket && ticket === options.headers["x-enexia-ticket"]);
     if (p_command.action === "access") return Response.json(rights);
     if (p_command.action === "insights") {
+      if (revise) { rights.revision++; revise = false; }
       const { id, version } = p_command.request.document;
       assert.equal(id, teams[0].pin.assetId);
       return Response.json([{ kind: "account", label: "Example",
@@ -205,7 +206,25 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
   });
   assert.equal((await review()).status, 404);
   assert.equal((await me()).status, 200);
+  const related = await teams[0].compare();
+  const batch = { ...teams[0].pin, related: [
+    { assetId: related.assetId, version: related.version },
+    { assetId: related.assetId, version: related.version + 1 },
+    { assetId: randomUUID(), version: related.version },
+  ] };
+  await assert.rejects(client.call("evidence", session, batch));
   rights.features.push("insights");
+  const evidenceResult = await client.call("evidence", session, batch);
+  assert.equal(evidenceResult.current.evidenceCount, 1);
+  assert.equal(evidenceResult.related.length, 1);
+  assert.equal(evidenceResult.related[0].metadata.title, "Independent assessment");
+  assert.doesNotMatch(JSON.stringify(evidenceResult), /Private|claim|passage/);
+  await teams[0].withdraw(related);
+  assert.deepEqual((await client.call("evidence", session, batch)).related, []);
+  await assert.rejects(client.call("evidence", session, { ...related, related: [] }));
+  revise = true;
+  assert.equal((await review()).status, 404);
+  assert.equal(revise, false);
   assert.equal((await (await me()).json()).workspaces[0].insights, true);
   assert.equal((await review({ workspaceId: randomUUID() })).status, 404);
   assert.equal((await review({ subject: idp.userId })).status, 400);

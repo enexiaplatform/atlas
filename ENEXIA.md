@@ -1,4 +1,4 @@
-# Enexia v10 · Cross-App Intelligence and Insights
+# Enexia v11 · Integration hardening and end-to-end validation
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -7,6 +7,45 @@ checks, domain model and deployment. The local app switcher uses only presentati
 Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
+
+## Review and recovery checks
+
+The signed evidence operation in enexia/openapi.json checks the primary
+version and up to three related versions in one Atlas query. Both hosts
+need an explicit entity route. Atlas checks the managed insights grant
+and native person and consumer roles. A missing primary fails the read.
+Unavailable secondary versions leave no title or count. On transport,
+format or policy failure discard the review and ask for a fresh read.
+Never retry a mutation automatically. After an interrupted write reload
+the link list or activity inbox before deciding to submit again.
+
+Integration adapters cap decoded JSON bytes while streaming. The signed
+exchange uses 16 KiB. Identity uses 64 KiB. Administration allows 128 KiB
+for an insight graph and up to 512 KiB for larger directory responses.
+Unknown features default to denied. Multi-step managed reads check the
+effective grant and policy revision again before returning data. A policy
+change may force a refresh even when the grant is restored immediately.
+
+For a new adapter, add the operation to the positive registry, a scoped
+release reader, strict wire fixtures and a denial case for both the human
+and service roles. Check policy changes during requests. Include a
+two-organization recovery scenario and keep the shared release lock in sync.
+
+### Integration sequence
+
+1. Keep the phase branches in dependency order. Verify prior draft heads
+   and run each host's pull request checks on the intended base.
+2. Check the exact Atlas commit in Memoire's paired validation and CI
+   checkout. Run the shared release comparison and the isolated job on
+   that pair. Repeat after changing either head. Never use hosted data.
+3. The paired Chrome test mounts the production link and review components
+   with synthetic sessions. A local transport connects both handlers to
+   the disposable databases. It checks desktop, mobile, a second tenant,
+   mid-request revocation and recovery. The identity provider is simulated.
+4. Before enabling a staging route, check sign-in with the actual staging
+   provider and run a restore drill there. Keep insights disabled during
+   a mixed-version rollout. Disable insights first on rollback. Retain
+   tenant bindings and link data. Do not relax membership checks.
 
 ## Private evidence review in the managed pilot
 
@@ -37,10 +76,10 @@ which source is correct. Reviews make no writes, use no model or external
 analytics, and are discarded when hidden, closed or expired.
 
 To onboard another product, register its entities and scoped grants first.
-Supply principal-bound read and resolve adapters to the shared reviewLinks
+Supply principal-bound read, resolve and evidence adapters to the shared reviewLinks
 function. Extend the positive allowlists and validators alongside the
 issuer projection and add cross-tenant and revocation fixtures before
-advertising the capability. No third app is enabled in v10.
+advertising the capability. No third app is enabled in v11.
 
 ## Private links in the managed pilot
 
@@ -80,7 +119,7 @@ activating the app. Schema registration grants no access.
 
 ## Workspace Home in the managed pilot
 
-Use a fresh disposable issuer with the v10 administration initializer below.
+Use a fresh disposable issuer with the v11 administration initializer below.
 On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
 Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
 mapping app keys to distinct HTTPS origins, including the host itself. Use

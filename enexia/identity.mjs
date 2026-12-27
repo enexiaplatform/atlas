@@ -1,3 +1,4 @@
+import { readJson } from './transport.mjs';
 // Enexia server adapter. Supabase Auth owns SAML, identity validation and one-use PKCE codes.
 // Each host owns its membership lookup and must complete it before adopting a session.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
@@ -91,7 +92,7 @@ export function createIdentity({
       redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
     });
     required(response.ok);
-    return response.json();
+    return readJson(response, 65536);
   }
 
   async function authenticate(accessToken) {

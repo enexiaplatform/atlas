@@ -1,3 +1,4 @@
+import { readJson } from './transport.mjs';
 import { createHmac } from 'node:crypto';
 import { exact, requireValid, uuid } from './contracts.mjs';
 import { entityCommand, entityReply } from './entities.mjs';
@@ -50,11 +51,20 @@ export function command(value) {
 }
 
 export function permits(rights, feature) {
+  if (!features.includes(feature)) return false;
   if (!rights) return feature !== 'links' && feature !== 'insights'; // Legacy host with the management gate disabled.
-  return features.includes(feature) && rights.features.includes(feature)
+  return Array.isArray(rights.features) && rights.features.includes(feature)
     && (feature !== 'insights' || permits(rights, 'links'))
     && (feature !== 'links' || rights.features.includes('references'))
     && (feature !== 'activity' || rights.features.includes('automation'));
+}
+
+// Compare effective grants at both ends of a long-running read. The host
+// binds the immutable session and canonical organization, never the display name.
+export function currentGrant(before, after, feature) {
+  return !!before && !!after && Number.isSafeInteger(before.revision) && before.revision > 0
+    && before.revision === after.revision && roles.includes(before.role) && before.role === after.role
+    && permits(before, feature) && permits(after, feature);
 }
 
 export function policyClient({ env, app, issuer, apiKey, organizations, send = fetch }) {
@@ -117,7 +127,9 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
     if (!response.ok) throw Object.assign(Error('Administration unavailable'), {
       status: response.status === 409 ? 409 : 403,
     });
-    const data = await response.json();
+    const limit = input.action === 'insights' ? 131072
+      : ['access', 'inspect', 'bind', 'workspace', 'launch'].includes(input.action) ? 16384 : 524288;
+    const data = await readJson(response, limit);
     if (input.action === 'insights') return insightGraph(input.request, data);
     if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {
@@ -153,7 +165,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       signal: AbortSignal.timeout(4500), body: JSON.stringify({ p_hint: uuid(hint), p_app: app }),
     });
     requireValid(response.ok);
-    const id = uuid(await response.json());
+    const id = uuid(await readJson(response, 128));
     const item = directoryItems.find(org => org.id === id);
     requireValid(item);
     return item;

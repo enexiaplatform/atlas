@@ -1,3 +1,4 @@
+import { readJson } from './transport.mjs';
 // Server-only transport. The host resolves the login and checks database membership.
 // A signed read delegates no writes. The target must separately authorize both principals.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -31,25 +32,6 @@ function sign(key, purpose, audience, credential, message) {
 function authentic(expected, received) {
   requireValid(typeof received === 'string' && keyPattern.test(received)
     && timingSafeEqual(Buffer.from(expected), Buffer.from(received)));
-}
-
-async function readJson(response) {
-  requireValid(response.status === 200 && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') || ''));
-  const reader = response.body.getReader();
-  let size = 0;
-  const chunks = [];
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      requireValid(size <= 16384);
-      chunks.push(value);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
 }
 
 export function createExchange({ app, origin, issuer, organizations, routes, ssoSecret, workflowsEnabled = false, fetchImpl = fetch }) {
@@ -126,6 +108,10 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     validateInput(name, payload);
     const { organizationId, userId, providerId } = session;
     const route = lookup(workspaceId, organizationId, providerId, spec.workflow);
+    if (spec.requiresEntities) {
+      requireValid(route.entities);
+      payload.related = payload.related.map(pin => ({ ...pin }));
+    }
     const issuedAt = now();
     const body = {
       type: spec.type, requestId: randomUUID(), source: app, target: spec.to,
@@ -170,7 +156,12 @@ export function createExchange({ app, origin, issuer, organizations, routes, sso
     requireValid(body.consumerId === route.consumerId && body.issuer === issuer);
     const url = origin + spec.path;
     authentic(sign(route.key, 'POST', url, headers.authorization, body), headers['x-enexia-signature']);
-    const request = Object.freeze({ ...body, payload: Object.freeze({ ...body.payload }) });
+    const payload = { ...body.payload };
+    if (spec.requiresEntities) {
+      requireValid(route.entities);
+      payload.related = Object.freeze(payload.related.map(pin => Object.freeze({ ...pin })));
+    }
+    const request = Object.freeze({ ...body, payload: Object.freeze(payload) });
     verified.set(request, { name, url, key: route.key });
     return {
       request, consumerId: route.consumerId, localOrganizationId: route.org.localId,

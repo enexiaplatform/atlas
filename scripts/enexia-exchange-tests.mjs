@@ -17,7 +17,7 @@ function pair() {
   const session = { userId, subject: issuer + '#' + userId, organizationId: org.id,
     providerId: org.providerId, expiresAt: Math.floor(Date.now() / 1000) + 600 };
   const pin = { workspaceId: randomUUID(), assetId: randomUUID(), version: 3 };
-  const route = { workflows: [workflowId, activityId, searchId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
+  const route = { entities: true, workflows: [workflowId, activityId, searchId], organizationId: org.id, workspaceId: pin.workspaceId, atlasOrigin: 'https://atlas.example.test',
     consumerId: randomUUID(), secret: key() };
   const server = createExchange({ app: 'atlas', workflowsEnabled: true, origin: route.atlasOrigin,
     issuer, organizations: [{ ...org, localId }], routes: [route] });
@@ -50,7 +50,9 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
     const { session, pin, server, config, localId } = pair();
     const api = doc.paths[op.path].post;
     assert.equal(api.operationId, name);
-    const data = name === 'search' ? { items: [
+    const secondary = { assetId: randomUUID(), version: 1 };
+    const data = name === 'evidence' ? { current: metadata, related: [{ ...secondary, metadata }] }
+      : name === 'search' ? { items: [
       { source: 'atlas', id: pin.assetId, title: 'Report', category: 'Research', domain: 'Market', version: 3 },
       { source: 'memoire', id: randomUUID(), title: 'Report notes', category: 'fact', domain: null, version: null },
     ] } : op.workflow === activityId ? {
@@ -74,7 +76,8 @@ test('every enabled operation matches its OpenAPI contract and round-trips witho
       shape(api.responses['200'].content['application/json'].schema, response);
       return Response.json(response);
     } });
-    const input = name === 'search' ? { workspaceId: pin.workspaceId, query: 'Report' }
+    const input = name === 'evidence' ? { ...pin, related: [secondary] }
+      : name === 'search' ? { workspaceId: pin.workspaceId, query: 'Report' }
       : name === 'events' ? { ...pin, after: '9007199254740994' }
       : name === 'seen' ? { ...pin, kind: 'changed' } : pin;
     assert.deepEqual(await client.call(name, { ...session, accessToken: 'private-token' }, input), data);
@@ -201,4 +204,23 @@ test('discovery needs both grants and rejects foreign fields, duplicate hits and
     [{ ...note, version: 1 }], Array.from({ length: 6 }, () => ({ ...note, id: randomUUID() }))]) {
     assert.throws(() => server.respond(server.verify('search', body, headers).request, { items }));
   }
+});
+
+test('a snapshot needs the entity route on both hosts and preserves its validated nested pins', () => {
+  const { session, pin, config, server, client, localId } = pair();
+  const route = { ...config.routes[0], entities: false };
+  const extra = { assetId: randomUUID(), version: 1 };
+  const input = { ...pin, related: [extra] };
+  const off = createExchange({ ...config, routes: [route] });
+  assert.throws(() => off.prepare('evidence', session, input));
+  const { body, headers } = client.prepare('evidence', session, input);
+  const disabled = createExchange({ app: 'atlas', workflowsEnabled: true, issuer: config.issuer,
+    origin: route.atlasOrigin, routes: [route], organizations: [{ ...config.organizations[0], localId }] });
+  assert.throws(() => disabled.verify('evidence', body, headers));
+  const { request } = server.verify('evidence', body, headers);
+  extra.version = 4;
+  body.payload.related[0].version = 3;
+  assert.equal(request.payload.related[0].version, 1);
+  assert.throws(() => request.payload.related.push(extra));
+  assert.throws(() => { request.payload.related[0].version = 2; });
 });

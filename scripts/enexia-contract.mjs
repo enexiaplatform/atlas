@@ -5,6 +5,7 @@ import './enexia-admin-tests.mjs';
 import './enexia-workspace-tests.mjs';
 import './enexia-entity-tests.mjs';
 import './enexia-insight-tests.mjs';
+import './enexia-hardening-tests.mjs';
 import './enexia-exchange-tests.mjs';
 import './enexia-workflow-tests.mjs';
 import { fixture } from './enexia-idp-fixture.mjs';

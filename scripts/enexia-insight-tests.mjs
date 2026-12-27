@@ -14,7 +14,17 @@ const item = { label: 'Example', kind: 'account', observations: [anchor] };
 const both = { ...item, observations: [anchor, peer] };
 const after = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 const release = { title: 'Report', domain: 'Local', assetType: 'Guide', reviewDate: null, evidenceCount: 1 };
-const simulate = (rows, resolve = async () => release) => reviewLinks(request, { read: async () => rows, resolve });
+const simulate = (rows, resolve = async () => release) => reviewLinks(request, {
+  read: async () => rows, resolve,
+  evidence: async ({ related, ...pin }) => {
+    const items = [];
+    for (const ref of related) {
+      const metadata = await resolve({ ...ref, workspaceId: pin.workspaceId });
+      if (metadata) items.push({ ...ref, metadata });
+    }
+    return { current: await resolve(pin), related: items };
+  },
+});
 
 test('reviews need all three grants and cannot be delegated by a browser administration command', () => {
   assert.equal(permits(null, 'insights'), false);
@@ -67,7 +77,7 @@ test('foreign, unanchored, stale and oversized comparisons are rejected before s
 
 test('withdrawal drops secondary hints and a changed primary or snapshot discards the report', async () => {
   const partial = await simulate([both], async pin => {
-    if (pin.assetId === peer.assetId) throw Error('private denial');
+    if (pin.assetId === peer.assetId) return null;
     return release;
   });
   assert.deepEqual(partial, await simulate([item]));
@@ -77,7 +87,15 @@ test('withdrawal drops secondary hints and a changed primary or snapshot discard
     return release;
   }));
   let reads = 0;
-  await assert.rejects(reviewLinks(request, { read: async () => ++reads === 1 ? [both] : [], resolve: async () => release }));
+  await assert.rejects(reviewLinks(request, {
+    read: async () => ++reads === 1 ? [both] : [], resolve: async () => release,
+    evidence: async () => ({ current: release, related: [] }),
+  }));
+  assert.equal(reads, 2);
+  await assert.rejects(simulate([both], async pin => {
+    if (pin.assetId === peer.assetId) throw Error('transport unavailable');
+    return release;
+  }));
 });
 
 test('UI revalidates the scope, source references and signal and rejects injected actions', async () => {

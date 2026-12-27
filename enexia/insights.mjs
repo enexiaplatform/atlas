@@ -1,4 +1,4 @@
-import { exact, operation, requireValid, uuid, validateInput } from './contracts.mjs';
+import { evidenceSnapshot, exact, operation, requireValid, uuid, validateInput } from './contracts.mjs';
 import { entityTypes, relations } from './entities.mjs';
 import { workflowId, workflows } from './workflows.mjs';
 
@@ -81,10 +81,10 @@ function projection(pin, data) {
   return { version: pin.version, title: data.title, reviewDate: data.reviewDate, evidenceCount: data.evidenceCount };
 }
 
-// A host provides only two readers bound to a single principal and workspace.
+// Host readers must all be bound to a single principal and workspace.
 // Resolve the anchor before reading any links. Recheck both grants and the
 // link snapshot before releasing results. Never recover from cached data.
-export async function reviewLinks(input, { read, resolve }) {
+export async function reviewLinks(input, { read, resolve, evidence }) {
   const { document, workspaceId } = insightRequest(input);
   const anchor = { workspaceId, assetId: document.id, version: document.version };
   const first = projection(anchor, await resolve(anchor));
@@ -94,18 +94,17 @@ export async function reviewLinks(input, { read, resolve }) {
   for (const row of graph) for (const { assetId, version } of row.observations) {
     if (assetId !== document.id) candidates.set(key(assetId, version), { workspaceId, assetId, version });
   }
-  const related = await Promise.all([...candidates].map(async ([id, pin]) => {
-    // Omit an unavailable secondary without disclosing a title, id or count.
-    try { return [id, projection(pin, await resolve(pin))]; } catch { return null; }
-  }));
-  const current = projection(anchor, await resolve(anchor));
+  const payload = { assetId: anchor.assetId, version: anchor.version,
+    related: [...candidates.values()].map(({ assetId, version }) => ({ assetId, version })) };
+  const batch = evidenceSnapshot(await evidence({ workspaceId, ...payload }), payload);
+  const current = projection(anchor, batch.current);
   requireValid(JSON.stringify(first) === JSON.stringify(current));
   requireValid(JSON.stringify(insightGraph(input, await read(input))) === snapshot);
   const sources = [current];
   const index = new Map([[key(document.id, document.version), 0]]);
-  for (const item of related) if (item) {
-    index.set(item[0], sources.length);
-    sources.push(item[1]);
+  for (const item of batch.related) {
+    index.set(key(item.assetId, item.version), sources.length);
+    sources.push(projection(item, item.metadata));
   }
   const asOf = new Date().toISOString().slice(0, 10);
   const records = graph.map(({ label, kind, observations }) => {

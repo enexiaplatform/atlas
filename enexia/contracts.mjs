@@ -4,6 +4,10 @@ export const workflowId = 'atlas.reference.review.v1';
 export const activityId = 'atlas.activity.v1';
 export const searchId = 'enexia.discovery.v1';
 export const operations = Object.freeze({
+  evidence: Object.freeze({
+    type: 'atlas.evidence.snapshot.v1', path: '/api/enexia/v1/evidence',
+    from: 'memoire', to: 'atlas', validate: evidenceSnapshot, requiresEntities: true,
+  }),
   search: Object.freeze({
     type: 'enexia.knowledge.search.v1', path: '/api/enexia/v1/search',
     from: 'memoire', to: 'atlas', workflow: searchId, validate: results,
@@ -62,6 +66,20 @@ export function operation(name) {
 
 export function validateInput(name, payload) {
   operation(name);
+  if (name === 'evidence') {
+    exact(payload, ['assetId', 'version', 'related']);
+    const { assetId, version, related } = payload;
+    validateInput('resolve', { assetId, version });
+    requireValid(Array.isArray(related) && related.length <= 3);
+    const seen = new Set();
+    for (const pin of related) {
+      validateInput('resolve', pin);
+      const key = pin.assetId + '/' + pin.version;
+      requireValid(pin.assetId !== assetId && !seen.has(key));
+      seen.add(key);
+    }
+    return;
+  }
   if (name === 'search') {
     exact(payload, ['query']);
     const { query } = payload;
@@ -129,6 +147,23 @@ export function activity(data, pin) {
     kinds.add(receipt.kind);
   }
   if (pin.kind) requireValid(kinds.has(pin.kind));
+}
+
+// A successful snapshot may omit an unavailable secondary. Only an
+// authenticated response can make that decision, never a transport error.
+export function evidenceSnapshot(data, request) {
+  validateInput('evidence', request);
+  exact(data, ['current', 'related']);
+  metadata(data.current);
+  requireValid(Array.isArray(data.related) && data.related.length <= request.related.length);
+  const pending = new Set(request.related.map(p => p.assetId + '/' + p.version));
+  for (const row of data.related) {
+    exact(row, ['assetId', 'version', 'metadata']);
+    validateInput('resolve', { assetId: row.assetId, version: row.version });
+    requireValid(pending.delete(row.assetId + '/' + row.version));
+    metadata(row.metadata);
+  }
+  return data;
 }
 
 function metadata(data) {

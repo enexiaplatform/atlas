@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { EntityLinks } from "./enexia/EntityLinks";
 import { ArrowLeft, ArrowUpRight, Copy, FileText, Link2 } from "lucide-react";
 import { api, date, fileData, type Detail, type Asset } from "./data";
 import { Field, Editor } from "./editor";
@@ -39,6 +40,7 @@ export function AssetDetail({
   id,
   base,
   role,
+  entities,
   open,
   back,
   changed,
@@ -46,6 +48,7 @@ export function AssetDetail({
   id: string;
   base: string;
   role: string;
+  entities?: boolean;
   open: (id: string) => void;
   back: () => void;
   changed: () => void;
@@ -165,6 +168,12 @@ export function AssetDetail({
           <span key={t}>{t}</span>
         ))}
       </div>
+      {entities && a.lifecycle_status === "Published" && a.verification_status === "Verified"
+        && a.classification === "Shareable" && a.evidence.length > 0 &&
+        (!a.next_review_at || a.next_review_at.slice(0, 10) >= new Date().toISOString().slice(0, 10)) && (
+          <EntityLinks key={a.id + ":" + a.version} host="atlas" workspaceId={a.workspace_id}
+            assetId={a.id} version={a.version} title={a.title} />
+        )}
       <div className="tabs">
         {[
           "Overview",

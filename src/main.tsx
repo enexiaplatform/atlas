@@ -443,6 +443,7 @@ function Shell({
               id={id}
               base={base}
               role={w.role}
+              entities={w.entities}
               open={open}
               back={() => {
                 history.pushState(null, "", location.pathname);

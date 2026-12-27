@@ -6,7 +6,9 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { version } from '../src/enexia/platform.ts';
 
-const paths = ['src/enexia/WorkspaceHome.tsx', 'src/enexia/WorkspaceEntry.tsx', 'src/enexia/workspace.ts',
+const paths = ['enexia/entities.mjs', 'enexia/entities.d.mts', 'enexia/entities.sql', 'scripts/enexia-entity-tests.mjs',
+  'src/enexia/entities.ts', 'src/enexia/EntityLinks.tsx', 'src/enexia/entities.css',
+  'src/enexia/WorkspaceHome.tsx', 'src/enexia/WorkspaceEntry.tsx', 'src/enexia/workspace.ts',
   'scripts/enexia-workspace-tests.mjs', 'src/enexia/AdminConsole.tsx', 'src/enexia/admin.ts', 'src/enexia/admin.css',
   'enexia/administration.mjs', 'enexia/administration.sql', 'scripts/enexia-admin-tests.mjs',
   'src/enexia/discovery.ts', 'src/enexia/Discovery.tsx', 'src/enexia/discovery.css',

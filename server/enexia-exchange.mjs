@@ -1,3 +1,4 @@
+import { entityCommand } from "../enexia/entities.mjs";
 import { permits } from "../enexia/administration.mjs";
 import { discoveryProvider, discover, mountDiscovery } from "./discovery.mjs";
 import express from "express";
@@ -202,7 +203,41 @@ function inboxRoute(app, db, auth, sso, exchange, host) {
   });
 }
 
-export function mountExchange(app, db, auth, sso, exchange) {
+// Backlinks belong to the viewer. Even a workspace editor cannot select
+// another person's records. Only Memoire can offer and approve candidates.
+function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
+  app.post("/api/enexia/links", express.json({ limit: "2kb", inflate: false }), async (req, res) => {
+    if (req.headers.host !== host || req.headers.origin !== sso.origin ||
+        req.headers.authorization !== undefined || !req.is("application/json") || Object.keys(req.query).length ||
+        (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
+      fail(403, "Invalid link request");
+    let input;
+    try { input = entityCommand("atlas", req.body); }
+    catch { fail(400, "Invalid link request"); }
+    const { workspaceId, document } = input;
+    const authorizeLink = async c => {
+      const p = await auth(c, req, true);
+      const organizationId = p.organization?.id;
+      const grant = exchange.entityRoute(organizationId, workspaceId);
+      if (!grant || !sso.policy || !permits(p.policy, "links") || p.kind !== "person" ||
+          grant.localId !== sso.localId(organizationId)) unavailable();
+      const { subject } = await first(c, "select subject from principals where id=$1", [p.id]);
+      await scopePerson(c, subject, workspaceId, grant.localId, grant.consumerId);
+      await resolve(c, { assetId: document.id, version: document.version });
+      return { organizationId, subject };
+    };
+    const actor = await db.tx(authorizeLink);
+    let result;
+    try {
+      result = await sso.policy({ ...actor, session: sessionId(req) }, { action: "entities", request: input });
+    } catch { unavailable(); }
+    const fresh = await db.tx(authorizeLink);
+    if (fresh.subject !== actor.subject || fresh.organizationId !== actor.organizationId) unavailable();
+    res.json(result);
+  });
+}
+
+export function mountExchange(app, db, auth, sso, exchange, sessionId) {
   if (!sso) throw Error("Atlas exchange requires SSO");
   const host = new URL(sso.origin).host;
   app.use("/api/enexia/v1", express.json({ limit: "8kb", inflate: false }),
@@ -210,6 +245,7 @@ export function mountExchange(app, db, auth, sso, exchange) {
       res.status(error.status === 413 ? 413 : 400).json({ error: "Invalid exchange request" });
     });
   inboxRoute(app, db, auth, sso, exchange, host);
+  if (sso.policy) mountEntityLinks(app, db, auth, sso, exchange, sessionId, host);
   mountDiscovery(app, db, auth, sso, exchange, scopePerson);
   const seen = (c, input) => acknowledge(c, input, "memoire");
   for (const [operation, read] of Object.entries({ resolve, events, inspect, activity, seen, search: discover })) {

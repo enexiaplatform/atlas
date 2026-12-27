@@ -55,7 +55,7 @@ async function seedTeam(db, issuer, org) {
   return {
     localId: admin.org, pin, searchKey: opaque(), controlKey: opaque(),
     route: {
-      organizationId: org.id, workspaceId, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
+      organizationId: org.id, workspaceId, entities: true, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
     },
     withdraw: () => write(async (c) => {

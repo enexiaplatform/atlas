@@ -1,4 +1,4 @@
-# Enexia v8 · Workspace Home and app launcher
+# Enexia v9 · Shared Data Model and Entity Linking
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -8,9 +8,45 @@ Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
 
+## Private links in the managed pilot
+
+Open a verified Atlas release, copy its reference and check it in Memoire
+Business Vault. Choose Linked Memoire records. Search by record type and
+name, review the relationship and confirm. Open the same release in Atlas
+to view your backlinks. Either app can remove your links without deleting
+the originals. Viewers can manage their own links without editing a release.
+The three relationships describe the document relative to a Memoire record.
+
+Install only on a fresh disposable issuer with Memoire tables. Load the
+watch and discovery scripts, enexia/administration.sql, enexia/entities.sql
+and the Memoire workspace hook. Use separate local IDs for each app. Enable
+the references and links features and the member's cross-app grant. Set
+entities to true on the corresponding ENEXIA_EXCHANGE_ROUTES entry on
+both hosts. Provision a route with workflow_id enexia.entities.v1 on the
+issuer for the exact local org, SAML provider and Atlas workspace. Enroll
+each eligible personal data owner in enexia_private.entity_owners with
+its local org_id and login user_id. No bindings are provisioned by default.
+One personal data set belongs to one organization. Named workspaces have
+independent data owners and are excluded from this adapter.
+
+The v1 envelope has a versioned, app-qualified document and a workspace.
+The server derives tenant and actor. Memoire alone can find and attach.
+The catalog resolves accounts, contacts, stakeholders, opportunities and
+knowledge notes. Only the selected name, kind, relation and an opaque edge
+ID are projected to the same person in Atlas. No search query goes to Atlas.
+Names are resolved on demand. A stale source becomes unavailable until
+explicitly linked again. A changed or withdrawn Atlas release never falls
+back to cached metadata. Search returns at most eight candidates, with
+twenty private links per viewer and release. Changes are idempotent.
+
+For another app, extend the entity registry and its declaration, provide
+a scoped catalog or native document resolver and explicit route grants,
+then exercise both authorization directions in the paired pilot before
+activating the app. Schema registration grants no access.
+
 ## Workspace Home in the managed pilot
 
-Use a fresh disposable issuer with the v8 administration initializer below.
+Use a fresh disposable issuer with the v9 administration initializer below.
 On Memoire, compose both checks with scripts/staging/enexia-administration-hook.sql.
 Set ENEXIA_WORKSPACE_ORIGINS on both staging servers to the same JSON object
 mapping app keys to distinct HTTPS origins, including the host itself. Use

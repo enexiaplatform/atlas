@@ -1,3 +1,5 @@
+import { analyticsRequest } from "../enexia/analytics.mjs";
+import { runAnalytics } from "../enexia/analytics-server.mjs";
 import { agentRequest } from "../enexia/agents.mjs";
 import { runAgent } from "../enexia/agent-server.mjs";
 import { createCopilot } from "../enexia/copilot-server.mjs";
@@ -38,9 +40,9 @@ async function authorize(c, auth, req, sso, verified, operation) {
   if (service.kind !== "consumer" || service.id !== consumerId ||
       sso.localId(request.organizationId) !== localOrganizationId) unavailable();
 
-  if (operation === "evidence" && !sso.policy) unavailable();
+  if (["evidence", "portfolio"].includes(operation) && !sso.policy) unavailable();
   if (sso.policy) {
-    const feature = { evidence: "insights", resolve: "references", events: "references", inspect: "automation",
+    const feature = { portfolio: "analytics", evidence: "insights", resolve: "references", events: "references", inspect: "automation",
       seen: "activity", activity: "activity", search: "discovery" }[operation];
     try {
       const rights = await sso.policy({ organizationId: request.organizationId, subject }, { action: "inspect" });
@@ -95,6 +97,25 @@ async function evidence(c, { assetId, version, related }) {
     const metadata = releases.get(pin.assetId + "/" + pin.version);
     return metadata ? [{ ...pin, metadata }] : [];
   }) };
+}
+
+// Aggregates only. Apply the same evidence and lifecycle filters as the
+// release reader, under both native grants and the scoped human principal.
+async function portfolio(c, { asOf }) {
+  const counts = await first(c, `
+    with eligible as (
+      select a.id, a.next_review_at, count(*) as items
+      from knowledge_assets a join evidence_records e on e.workspace_id=a.workspace_id and e.asset_id=a.id
+      where a.workspace_id=scope() and a.lifecycle_status='Published'
+        and a.classification='Shareable' and a.verification_status='Verified'
+        and (a.next_review_at is null or a.next_review_at >= $1::date)
+      group by a.id,a.next_review_at
+    )
+    select count(*)::int as releases, coalesce(sum(items),0)::int as evidence,
+      (count(*) filter(where next_review_at <= $1::date + 7))::int as due,
+      (count(*) filter(where next_review_at is null))::int as undated
+    from eligible`, [asOf]);
+  return { asOf, ...counts };
 }
 
 async function resolve(c, pin) {
@@ -229,6 +250,7 @@ function inboxRoute(app, db, auth, sso, exchange, host) {
 function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
   const json = express.json({ limit: "2kb", inflate: false });
   const handle = operation => async (req, res) => {
+    const analytics = operation === "analytics";
     const agent = operation === "agents";
     const assisting = operation === "copilot";
     const reviewing = operation !== "links";
@@ -238,11 +260,11 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
         (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
       fail(403, "Invalid link request");
     let input;
-    try { input = agent ? agentRequest(req.body) : assisting ? copilotRequest(req.body) : reviewing ? insightRequest(req.body) : entityCommand("atlas", req.body); }
+    try { input = analytics ? analyticsRequest(req.body) : agent ? agentRequest(req.body) : assisting ? copilotRequest(req.body) : reviewing ? insightRequest(req.body) : entityCommand("atlas", req.body); }
     catch { fail(400, "Invalid link request"); }
     const { workspaceId, document } = input;
-    const anchor = { assetId: document.id, version: document.version };
-    const feature = agent ? "agents" : assisting ? (input.mode === "groq" ? "generation" : "copilot") : reviewing ? "insights" : "links";
+    const anchor = analytics ? null : { assetId: document.id, version: document.version };
+    const feature = analytics ? (input.scope === "team" ? "teamAnalytics" : "analytics") : agent ? "agents" : assisting ? (input.mode === "groq" ? "generation" : "copilot") : reviewing ? "insights" : "links";
     const authorizeLink = async (c, pin, reader = resolve) => {
       const p = await auth(c, req, true);
       const organizationId = p.organization?.id;
@@ -251,7 +273,7 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
           grant.localId !== sso.localId(organizationId)) unavailable();
       const { subject } = await first(c, "select subject from principals where id=$1", [p.id]);
       await scopePerson(c, subject, workspaceId, grant.localId, grant.consumerId);
-      const metadata = await reader(c, pin);
+      const metadata = pin ? await reader(c, pin) : null;
       return { actor: { organizationId, subject }, policy: p.policy, metadata };
     };
     const { actor, policy, metadata } = await db.tx(c => authorizeLink(c, anchor));
@@ -264,6 +286,15 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
     if (reviewing) {
       try {
         const principal = { ...actor, session: sessionId(req) };
+        if (analytics) {
+          const report = await runAnalytics(input, {
+            rights: policy, organizationId: actor.organizationId, copilot: exchange.copilot,
+            enabled: exchange.analyticsEnabled(actor.organizationId, workspaceId),
+            portfolio: query => check(query, portfolio), check: () => check(null),
+            policy: command => sso.policy(principal, command),
+          });
+          return res.json(report);
+        }
         const load = onPins => reviewLinks(reviewFor(input), {
           onPins,
           read: request => sso.policy(principal, { action: "insights", request }),
@@ -289,7 +320,7 @@ function mountEntityLinks(app, db, auth, sso, exchange, sessionId, host) {
     await check(anchor);
     res.json(result);
   };
-  for (const operation of ["links", "insights", "copilot", "agents"])
+  for (const operation of ["links", "insights", "copilot", "agents", "analytics"])
     app.post("/api/enexia/" + operation, json, handle(operation));
 }
 
@@ -304,7 +335,7 @@ export function mountExchange(app, db, auth, sso, exchange, sessionId) {
   if (sso.policy) mountEntityLinks(app, db, auth, sso, exchange, sessionId, host);
   mountDiscovery(app, db, auth, sso, exchange, scopePerson);
   const seen = (c, input) => acknowledge(c, input, "memoire");
-  for (const [operation, read] of Object.entries({ evidence, resolve, events, inspect, activity, seen, search: discover })) {
+  for (const [operation, read] of Object.entries({ portfolio, evidence, resolve, events, inspect, activity, seen, search: discover })) {
     app.post("/api/enexia/v1/" + operation, async (req, res) => {
       if (req.headers.host !== host || req.headers.origin !== undefined ||
           req.headers.cookie !== undefined || req.headers["sec-fetch-site"] !== undefined ||

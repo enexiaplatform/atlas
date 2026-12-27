@@ -2,7 +2,7 @@
 import { once } from "node:events";
 import { request } from "node:http";
 import { createIdentity } from "../enexia/identity.mjs";
-import { searchId } from "../enexia/contracts.mjs";
+import { analyticsId, searchId } from "../enexia/contracts.mjs";
 import { activityId, workflowId } from "../enexia/workflows.mjs";
 import { application } from "../server/app.mjs";
 import { first, opaque, openDb, provision, scoped } from "../server/db.mjs";
@@ -56,7 +56,7 @@ async function seedTeam(db, issuer, org) {
   return {
     localId: admin.org, pin, searchKey: opaque(), controlKey: opaque(),
     route: {
-      organizationId: org.id, workspaceId, entities: true, agents: true, atlasOrigin: origin, workflows: [workflowId, activityId, searchId],
+      organizationId: org.id, workspaceId, entities: true, agents: true, atlasOrigin: origin, workflows: [workflowId, activityId, searchId, analyticsId],
       consumerId: consumer.user, consumerKey: consumer.key, secret: opaque(),
     },
     compare: () => publish("Independent assessment"),

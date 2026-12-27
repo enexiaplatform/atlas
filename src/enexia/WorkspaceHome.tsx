@@ -1,14 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { apps, type ActiveApp, type ShellContext } from './platform';
 import { launchAddress, loadHome, workspaceRequest, type Home, type Session, type Shortcut } from './workspace';
+import { Analytics, type AnalyticsSpace } from './Analytics';
 import './switcher.css';
 
-export type WorkspaceProps = Session & { shortcuts: Shortcut[] };
+export type WorkspaceProps = Session & {
+  shortcuts: Shortcut[];
+  analytics?: (signal: AbortSignal) => Promise<AnalyticsSpace[]>;
+};
 
 export function WorkspaceHome({ context, workspace }: { context: ShellContext; workspace: WorkspaceProps }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const current = useRef<AbortController | null>(null);
   const heading = useId();
+  const [spaces, analyze] = useState<AnalyticsSpace[]>();
   const [home, display] = useState<Home>();
   const [selected, select] = useState('');
   const [error, fail] = useState(false);
@@ -19,6 +24,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
   function reset() {
     current.current?.abort();
     current.current = null;
+    analyze(undefined);
     select('');
     display(undefined);
     fail(false);
@@ -73,7 +79,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
     if (!home) return;
     const timer = window.setTimeout(() => dialog.current?.close(), 60000);
     return () => window.clearTimeout(timer);
-  }, [home]);
+  }, [home, spaces]);
   return <>
     <button type="button" className="enx-trigger" aria-haspopup="dialog" aria-label="Enexia apps"
       title="Enexia Home" onClick={() => { dialog.current?.showModal(); refresh(); }}>
@@ -81,20 +87,27 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
         {[1, 11].flatMap(x => [1, 11].map(y => <rect key={x + '-' + y} x={x} y={y} width="8" height="8" rx="2" />))}
       </svg>
     </button>
-    <dialog ref={dialog} aria-labelledby={heading} className="enx-dialog enx-home" onClose={reset}
+    <dialog ref={dialog} aria-labelledby={heading} className={spaces ? "enx-dialog enx-home ex-wide" : "enx-dialog enx-home"} onClose={reset}
       onKeyDown={event => event.stopPropagation()}>
       <div className="enx-heading">
-        <h2 id={heading}>Enexia Home</h2>
+        <h2 id={heading}>{spaces ? 'Unified analytics' : 'Enexia Home'}</h2>
         <button type="button" aria-label="Close Enexia Home" onClick={() => dialog.current?.close()}>×</button>
       </div>
       {error ? <div><p role="alert">Access changed or could not be verified.</p>
         <button className="ex-action" type="button" onClick={refresh}>Check again</button></div>
-        : !home ? <p role="status">Checking your organization…</p> : <>
+        : !home ? <p role="status">Checking your organization…</p> : spaces ?
+          <Analytics host={host} token={workspace.token} home={home} spaces={spaces} back={refresh} /> : <>
           <section className="ex-summary">
             <div><span>{apps[host].name} / {home.role}</span><h3>{home.organization}</h3>
               <p>{context.workspace}</p></div>
             <strong>{home.apps.length}<small>{home.apps.length === 1 ? 'app' : 'apps'}</small></strong>
           </section>
+          {workspace.analytics && home.features?.includes('analytics') && <button type="button" disabled={busy}
+            className="ex-analytics-open" onClick={() => void run(async signal => {
+              const available = await workspace.analytics?.(signal);
+              if (!available?.length) throw Error('No reporting workspace');
+              if (!signal.aborted) analyze(available);
+            })}><strong>Unified analytics</strong><span>View dashboard →</span></button>}
           <h3>Quick actions</h3>
           <div className="ex-shortcuts">{workspace.shortcuts.map(item =>
             <button type="button" key={item.name} disabled={busy} onClick={() => {

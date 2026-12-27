@@ -3,7 +3,7 @@
   "files": {
     "enexia/entities.mjs": "9a8c352f6fecc1b04c7fe9e0ac42afdff4e372682e61ce898534f1f0a46a437c",
     "enexia/entities.d.mts": "47dfc0aa28e40adbae77fe2d5558f4f7fbd33e9d353d509db880926edb917fe0",
-    "enexia/entities.sql": "ca6ed113c07e0166e37538b9f18a7e2101092b89586ce91f73dab5070352f0a5",
+    "enexia/entities.sql": "f21ed7a1f3b9a4844a803d7cb9317088c120e84c979c0ddccaa8ac425437f442",
     "scripts/enexia-entity-tests.mjs": "ee97bafddf903c9eeaf6980d16f96efbb8ab923abd15af0da732da436c3892c5",
     "src/enexia/entities.ts": "f4ba7d982168cefff28c1f84b431da8612b29bb618fc3009d6bea1bd6e7d7985",
     "src/enexia/EntityLinks.tsx": "f5c6dd2b9421329fae33aa9b41f501e6a10c3962785dcdc52866c58a98972c52",

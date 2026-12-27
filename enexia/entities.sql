@@ -19,7 +19,7 @@ create table enexia_private.entity_links (
   record_ref text not null check(record_ref ~ '^[0-9a-f]{64}$'),
   relation text not null check(relation in ('related','supports','contradicts')),
   created_at timestamptz not null default clock_timestamp(),
-  foreign key(org_id,user_id) references enexia_private.entity_owners on delete cascade,
+  foreign key(org_id,user_id) references enexia_private.entity_owners(org_id,user_id) on delete cascade,
   foreign key(org_id,provider_id,workflow_id,workspace_id) references enexia_private.routes on delete cascade,
   unique(org_id,user_id,workspace_id,document_app,document_kind,document_id,document_version,
     record_app,record_kind,record_ref,relation)

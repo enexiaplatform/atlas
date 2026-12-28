@@ -181,3 +181,34 @@ test('coverage excludes the partial first day for all windows and scopes', () =>
     assert.equal(data.series.at(-1).date, date(-1));
   }
 });
+
+import { goalsId, goalRequest, goalReply, progress } from '../enexia/goals.mjs';
+const objective = { title: 'Quality', results: [
+  { name: 'Deliveries', start: 10, target: 20, actual: 15 },
+  { name: 'Delay', start: 8, target: 4, actual: 2 },
+] };
+const goal = { schema: goalsId, workspaceId, revision: 3, scope: 'personal', cycle: '2027-Q1', action: 'goals' };
+const update = { ...goal, action: 'checkin', version: 0, plan: objective };
+test('OKR scoring handles reductions, caps, regressions and equal weighting', () => {
+  assert.deepEqual(progress(objective), { total: 75, scores: [50,100] });
+  assert.equal(progress({ results: [{ start: 5, target: 10, actual: 4 }] }).total, 0);
+});
+test('goal contracts reject spoofed identity, duplicate metrics and stale receipts', () => {
+  for (const patch of [{ organizationId: org }, { userId: org }, { cycle: '2027-Q5' }, { version: -1 },
+    { plan: { ...objective, results: [] } }, { plan: { ...objective, results: objective.results.concat(objective.results) } }])
+    assert.throws(() => goalRequest({ ...update, ...patch }));
+  assert.throws(() => goalReply(update, [{ version: 2, day: asOf, plan: objective }]));
+});
+test('goal writes require current authority and team grants, auditors only read', async () => {
+  const ctx = { enabled: true, rights, portfolio: async () => atlas, check: async () => {},
+    policy: async q => q.action === 'goals' ? [] : [{ version: 1, day: asOf, plan: objective }] };
+  const auditor = { ...ctx, rights: { ...rights, role: 'auditor' } };
+  assert.deepEqual(await runAnalytics({ ...goal, scope: 'team' }, auditor), []);
+  await assert.rejects(runAnalytics(update, auditor));
+  await assert.rejects(runAnalytics({ ...update, scope: 'team' }, ctx));
+  await assert.rejects(runAnalytics({ ...update, revision: 4 }, ctx));
+  await assert.rejects(runAnalytics(update, { ...ctx, enabled: false }));
+  assert.equal((await runAnalytics(update, ctx))[0].version, 1);
+  for (const role of ['owner','admin']) assert.equal((await runAnalytics({ ...update, scope: 'team' },
+    { ...ctx, rights: { ...rights, role } }))[0].version, 1);
+});

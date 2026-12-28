@@ -1,3 +1,4 @@
+import { goalReply, goalsId } from './goals.mjs';
 import { permits } from './administration.mjs';
 import { analyticsId, analyticsReport, analyticsRequest, recommendation, reportDigest, summary } from './analytics.mjs';
 import { requireValid } from './contracts.mjs';
@@ -14,6 +15,14 @@ export async function runAnalytics(input, ctx) {
   const { rights, organizationId, copilot } = ctx;
   requireValid(ctx.enabled === true && revision === rights?.revision
     && permits(rights, scope === 'team' ? 'teamAnalytics' : 'analytics'));
+  if (input.schema === goalsId) {
+    requireValid(action !== "checkin" || (['owner','admin','member'].includes(rights.role) && (scope === "personal" || ["owner","admin"].includes(rights.role))));
+    await ctx.portfolio({ asOf: new Date().toISOString().slice(0, 10) });
+    await ctx.check();
+    const rows = goalReply(input, await ctx.policy(input));
+    await ctx.check();
+    return rows;
+  }
   const canBrief = scope === 'personal' && copilot.capability(organizationId, rights).copilot === 'groq';
   requireValid(action === 'report' || canBrief);
   const snapshot = async () => {

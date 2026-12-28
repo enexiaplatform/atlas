@@ -201,12 +201,19 @@ begin
       (tenant,p_user,sha256(convert_to(proof,'UTF8')),least(now()+interval '8 hours',to_timestamp((claims->>'exp')::bigint)));
     return rights;
   end if;
-  if op='analytics' then
+  if op in ('analytics','goals','checkin') then
     if (rights->'features' @> '["references","links","automation","analytics"]'::jsonb) is not true
        or (p_command->>'revision')::int is distinct from pol.revision
        or (p_command->>'scope'='team' and (
          rights->>'role' not in ('owner','admin','auditor') or not (rights->'features' ? 'teamAnalytics')
        )) then raise exception 'Analytics unavailable' using errcode='42501'; end if;
+    if op <> 'analytics' then
+      if op='checkin' and (rights->>'role'='auditor' or
+        (p_command->>'scope'='team' and rights->>'role' not in ('owner','admin'))) then
+        raise exception 'Read only' using errcode='42501';
+      end if;
+      return enexia_private.goals(tenant,p_provider,p_user,p_command);
+    end if;
     return enexia_private.analytics_report(tenant,p_provider,p_user,p_command);
   end if;
   if op='agent' then

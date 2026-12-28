@@ -37,3 +37,8 @@ export async function explainMetrics(session: AnalyticsSession, report: Dashboar
   analyticsReport(input, report);
   return briefReply(input, await post(session, input, signal, send));
 }
+
+import { goalReply, goalRequest, type GoalQuery } from '../../enexia/goals.mjs';
+export async function goals(session: AnalyticsSession, query: GoalQuery, signal: AbortSignal) {
+  return goalReply(query, await post(session, goalRequest(query), signal, fetch));
+}

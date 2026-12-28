@@ -1,3 +1,4 @@
+import { goalRequest, goalsId } from './goals.mjs';
 import { analyticsId, exact, portfolio, requireValid, uuid } from './contracts.mjs';
 import { entityTypes } from './entities.mjs';
 
@@ -9,6 +10,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647;
 const base = ['schema', 'workspaceId', 'revision', 'scope', 'days'];
 
 export function analyticsRequest(value) {
+  if (value?.schema === goalsId) return goalRequest(value);
   const brief = value?.action === 'brief';
   exact(value, [...base, 'action', ...(brief ? ['digest', 'consent'] : [])]);
   uuid(value.workspaceId);

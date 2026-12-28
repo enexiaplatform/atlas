@@ -116,4 +116,52 @@ begin
 end;
 $$;
 revoke all on function enexia_private.analytics_report(uuid,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+-- One version stream per tenant, workspace, audience and quarter.
+create table enexia_private.goal_entries (
+  org_id uuid not null, provider_id uuid not null, workspace_id uuid not null,
+  audience text not null, cycle text not null, version integer not null,
+  author_id uuid not null, plan jsonb not null, recorded_at timestamptz not null default clock_timestamp(),
+  primary key(org_id,provider_id,workspace_id,audience,cycle,version),
+  foreign key(org_id,provider_id,workspace_id) references enexia_private.analytics_spaces on delete cascade
+);
+alter table enexia_private.goal_entries enable row level security;
+revoke all on enexia_private.goal_entries from public,anon,authenticated,service_role;
+
+-- The control function holds the tenant policy lock during compare and append.
+create function enexia_private.goals(tenant uuid, provider uuid, person uuid, cmd jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  space_id uuid := (cmd->>'workspaceId')::uuid;
+  bucket text := case cmd->>'scope' when 'personal' then person::text when 'team' then 'team' end;
+  quarter_key text := cmd->>'cycle';
+  last_version int;
+  output_rows jsonb;
+begin
+  if bucket is null or quarter_key is null or quarter_key !~ '^20[0-9]{2}-Q[1-4]$'
+     or cmd->>'schema' is distinct from 'enexia.goals.v1' then raise exception 'Invalid goal'; end if;
+  perform 1 from enexia_private.analytics_spaces s
+    join enexia_private.entity_owners b on b.org_id=s.org_id and b.user_id=person
+    join enexia_private.routes w on w.org_id=s.org_id and w.provider_id=s.provider_id
+      and w.workspace_id=s.workspace_id and w.workflow_id='atlas.reference.review.v1'
+    where s.org_id=tenant and s.provider_id=provider and s.workspace_id=space_id for share of s,b,w;
+  if not found then raise exception 'Goals unavailable' using errcode='42501'; end if;
+  if cmd->>'action'='checkin' then
+    select coalesce(max(g.version),0) into last_version from enexia_private.goal_entries g
+      where g.org_id=tenant and g.provider_id=provider and g.workspace_id=space_id
+        and g.audience=bucket and g.cycle=quarter_key;
+    if last_version is distinct from (cmd->>'version')::int or
+       jsonb_typeof(cmd->'plan'->'results') is distinct from 'array' or
+       jsonb_array_length(cmd->'plan'->'results') not between 1 and 4 then raise exception 'Invalid check-in'; end if;
+    insert into enexia_private.goal_entries(org_id,provider_id,workspace_id,audience,cycle,version,author_id,plan)
+      values(tenant,provider,space_id,bucket,quarter_key,last_version+1,person,cmd->'plan');
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('version',e.version,'plan',e.plan,
+    'day',(e.recorded_at at time zone 'UTC')::date) order by e.version desc),'[]'::jsonb)
+    into output_rows from (select g.* from enexia_private.goal_entries g
+      where g.org_id=tenant and g.provider_id=provider and g.workspace_id=space_id
+        and g.audience=bucket and g.cycle=quarter_key order by g.version desc limit 5) e;
+  return output_rows;
+end;
+$$;
+revoke all on function enexia_private.goals(uuid,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 commit;

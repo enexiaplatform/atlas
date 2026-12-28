@@ -1,4 +1,4 @@
-# Enexia v15 · Period comparison and daily changes
+# Enexia v16 · Quarterly goals and performance reviews
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -476,3 +476,19 @@ grant API access or enable the staging adapters.
    checkout. Each app also checks the pinned files during npm test.
    A local lock detects accidental drift. Compare both checkouts before
    promoting a release. Run each host's full CI and browser checks.
+
+## Quarterly OKRs
+
+On a fresh isolated issuer use the updated administration.sql and analytics.sql in the documented order.
+In Unified analytics select personal or workspace totals and open Goals. Each quarter has one objective
+per scope and workspace. Set one to four measures, with units in the names. Record actuals manually.
+Results contribute equally, from zero at baseline to full credit at target in either direction.
+Editing the definition creates a new version. The latest five snapshots include their own definitions.
+Older versions remain in the private table while enrollment exists. Refresh before retrying a failed save.
+Personal goals belong to the signed-in individual. Team access requires teamAnalytics and an owner,
+admin or auditor role. Auditors can only read. Goals do not enter Copilot prompts or activity totals.
+
+Additional hosts can reuse Goals.tsx and enexia.goals.v1 with a registered session adapter.
+Dispatch goals and checkin through the authenticated analytics handler, verify workspace access and
+policy revision, and use the issuer for compare-and-append. Never accept user or tenant IDs in goal input.
+New apps still need explicit registration, issuer trust and integration tests.

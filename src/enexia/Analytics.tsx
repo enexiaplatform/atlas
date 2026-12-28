@@ -1,3 +1,4 @@
+import { Goals } from './Goals';
 import { useEffect, useRef, useState } from 'react';
 import { analyze, compareActivity, measures, summary, type Advice, type Dashboard, type Period, type Scope } from '../../enexia/analytics.mjs';
 import { explainMetrics, loadAnalytics, type AnalyticsSession } from './analytics';
@@ -171,7 +172,7 @@ export function Analytics({ host, token, home, spaces, back }: Props) {
   const [revision, refresh] = useState(0);
   const [result, set] = useState<{ report: Dashboard; time: string; key: string }>();
   const [error, fail] = useState(false);
-  const key = JSON.stringify([host, workspaceId, home.revision, days, scope, revision]);
+  const key = JSON.stringify([host, home.active, workspaceId, home.revision, days, scope, revision]);
   const canTeam = home.role !== 'member' && home.features.includes('teamAnalytics');
   useEffect(() => {
     const request = new AbortController();
@@ -207,6 +208,7 @@ export function Analytics({ host, token, home, spaces, back }: Props) {
       : <div key={key}>
         <p>Updated {result.report.asOf} at {result.time} UTC · Manual refresh · Atlas totals cover this workspace.
           {' '}{scope === 'personal' ? 'Your links and workflows only.' : 'Totals across active, connected members.'}</p>
+        <Goals report={result.report} session={{ host, token }} editable={home.role !== "auditor" && (scope === "personal" || home.role === "owner" || home.role === "admin")} />
         <Snapshot report={result.report} />
         {result.report.canBrief && <Brief report={result.report} session={{ host, token }}
           failed={() => { set(undefined); fail(true); }} />}

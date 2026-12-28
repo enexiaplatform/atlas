@@ -66,3 +66,9 @@
   .enx-bi button, .enx-bi select { min-height: 42px; }
   .enx-bi table { font-size: 12px; }
 }
+.enx-bi .eb-compare { margin-top: 12px; padding: 10px; background: #faf6f8; border-radius: 8px; overflow-wrap: anywhere; }
+.enx-bi .eb-jumps { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.enx-bi .eb-jumps small { flex-basis: 100%; }
+.enx-bi .eb-jumps button { font-size: 12px; padding: 5px 7px; }
+.enx-bi .eb-plot > div { position: relative; }
+.enx-bi .eb-plot i { position: absolute; width: 100%; max-width: 30px; height: 3px; background: #17665f; box-shadow: 0 1px white; }

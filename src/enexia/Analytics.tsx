@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { analyze, measures, summary, type Advice, type Dashboard, type Period, type Scope } from '../../enexia/analytics.mjs';
+import { analyze, compareActivity, measures, summary, type Advice, type Dashboard, type Period, type Scope } from '../../enexia/analytics.mjs';
 import { explainMetrics, loadAnalytics, type AnalyticsSession } from './analytics';
 import type { Home } from './workspace';
 import './analytics.css';
@@ -19,8 +19,13 @@ const short = (date: string) => new Date(date).toLocaleDateString('en-GB', {
 function Trends({ report }: { report: Dashboard }) {
   const [metric, choose] = useState(0);
   const [cursor, move] = useState(report.days - 1);
-  const { series, current, previous, deltas, approvalRate } = analyze(report);
-  const peak = Math.max(1, ...series.map(p => p.values?.[metric] ?? 0));
+  const data = analyze(report);
+  const { series, prior, current, previous, deltas, approvalRate } = data;
+  const { coverage, comparison } = compareActivity(data, metric);
+  const plotted = comparison ? [...series, ...prior] : series;
+  const peak = Math.max(1, ...plotted.map(p => p.values?.[metric] ?? 0));
+  const baseline = prior[cursor];
+  const rate = comparison?.rate;
   const last = series.length - 1;
   const point = series[cursor];
   const covered = series.filter(p => p.values !== null).length;
@@ -31,19 +36,39 @@ function Trends({ report }: { report: Dashboard }) {
       {labels.map((name, i) => <button type="button" key={name} aria-pressed={i === metric}
         onClick={() => choose(i)}>{name}</button>)}
     </div>
+    <div className="eb-compare" aria-live="polite">
+      <strong>{labels[metric]} · {coverage}/{2 * report.days} days captured</strong>
+      {comparison ? <>
+        <div>{count(current?.[metric])} vs {count(previous?.[metric])} · {delta(comparison.change)}
+          {rate == null ? ' (prior total was zero)' :
+            ' (' + rate.toLocaleString('en-US', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }) + '%)'}</div>
+        <small>Bars · {range} / Teal marks · {short(prior[0].date)} – {short(prior[last].date)}</small>
+        {comparison.ranked.length ? <div className="eb-jumps">
+          <small>Largest daily differences by position in each period</small>
+          {comparison.ranked.slice(0, 3).map(({ index, change }) =>
+            <button type="button" key={index} aria-pressed={index === cursor} onClick={() => move(index)}>
+              {short(series[index].date)} · {delta(change)}
+            </button>)}
+        </div> : <div>All daily counts match the prior period.</div>}
+      </> : <div>{2 * report.days - coverage} more complete days needed for comparison.</div>}
+    </div>
     {covered ? <>
       <div className="eb-plot" aria-hidden="true">
         {series.map(({ date, values }, i) => <div key={date} onMouseEnter={() => move(i)}
           className={values ? '' : 'eb-gap'} data-focus={cursor === i}>
+          {comparison && <i style={{ bottom: ((prior[i].values?.[metric] ?? 0) / peak * 100) + '%' }} />}
           {values && values[metric] > 0 && <span style={{ height: (values[metric] / peak * 100) + '%' }} />}
         </div>)}
       </div>
       <input type="range" min={0} max={last} value={cursor} aria-label="Inspect day"
-        aria-valuetext={point.date + ' · ' + count(point.values?.[metric])}
+        aria-valuetext={point.date + ' · ' + count(point.values?.[metric]) +
+          (comparison ? ' vs ' + baseline.date + ' · ' + count(baseline.values?.[metric]) : '')}
         onChange={event => move(Number(event.target.value))} />
       <div className="eb-row"><small>{short(series[0].date)}</small>
         <b>{short(point.date)} · {point.values ? count(point.values[metric]) : 'Not captured'}</b>
         <small>{short(series[last].date)}</small></div>
+      {comparison && <div role="status">Prior · {baseline.date} · {count(baseline.values?.[metric])}
+        {' '}· Change {delta((point.values?.[metric] ?? 0) - (baseline.values?.[metric] ?? 0))}</div>}
     </> : <p className="eb-empty">Daily history starts after the first complete UTC day. Today’s activity is shown above.</p>}
     {!previous && <p>Tracking since {report.memoire.since} UTC. {covered} of {report.days} complete days available.
       Comparisons need two full periods.</p>}

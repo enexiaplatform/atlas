@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { command, permits } from '../enexia/administration.mjs';
-import { analyticsId, analyticsRequest, analyticsReport, analyze, recommendation,
+import { analyticsId, analyticsRequest, analyticsReport, analyze, compareActivity, recommendation,
   reportDigest, summary } from '../enexia/analytics.mjs';
 import { runAnalytics } from '../enexia/analytics-server.mjs';
 import { createCopilot } from '../enexia/copilot-server.mjs';
@@ -158,5 +158,26 @@ test('Analytics clients isolate credentials and discard cancelled or mismatched 
     await assert.rejects(explainMetrics(session, data, false, signal, send));
     await assert.rejects(loadAnalytics(session, selection, AbortSignal.abort(), send));
     await assert.rejects(loadAnalytics(session, selection, signal, async () => Response.json({ ...report, workspaceId: org })));
+  }
+});
+
+test('compare complete windows without today, including offsetting changes and a zero baseline', () => {
+  const data = analyze(report);
+  assert.deepEqual(compareActivity(data, 0), { coverage: 14, comparison: {
+    change: -1, rate: -100 / 3, ranked: [{ index: 6, change: -1 }],
+  } });
+  assert.equal(compareActivity(data, 3).comparison.rate, null);
+  assert.deepEqual(compareActivity(data, 1).comparison.ranked,
+    [{ index: 6, change: 2 }, { index: 0, change: -1 }]);
+  const flat = analyze({ ...report, memoire: { ...memoire, activity: [] } });
+  assert.deepEqual(compareActivity(flat, 2).comparison.ranked, []);
+});
+
+test('coverage excludes the partial first day for all windows and scopes', () => {
+  for (const days of [7, 30, 90]) for (const scope of ['team', 'personal']) {
+    const data = analyze({ ...report, days, scope, memoire: { ...memoire, scope, days, since: date(-2 * days) } });
+    assert.deepEqual(compareActivity(data, 0), { coverage: 2 * days - 1, comparison: null });
+    assert.equal(data.prior[0].values, null);
+    assert.equal(data.series.at(-1).date, date(-1));
   }
 });

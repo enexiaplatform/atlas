@@ -1,4 +1,4 @@
-# Enexia v14 · Unified analytics and business intelligence
+# Enexia v15 · Period comparison and daily changes
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -9,6 +9,11 @@ customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
 
 ## Analytics in the isolated pilot
+
+Choose a measure to compare two consecutive UTC periods. The counter covers both windows.
+Teal marks show prior values at the same position in each window. Select one of the three
+largest absolute differences to inspect both dates. Ties favor the latest date. A zero
+baseline has no percentage. Missing days suppress comparison. The v14 schema stays unchanged.
 
 In either app open Enexia Home → Unified analytics. Select an enrolled Atlas
 workspace. Memoire uses the signed-in personal store. Atlas opens the active

@@ -62,15 +62,31 @@ export function analyze(report) {
     : measures.map((_, i) => range.reduce((n, p) => n + p.values[i], 0));
   const series = points.slice(days);
   const current = totals(series);
-  const previous = totals(points.slice(0, days));
+  const prior = points.slice(0, days);
+  const previous = totals(prior);
   const decisions = current && current[2] + current[3];
   return {
-    series, today, current, previous,
+    series, prior, today, current, previous,
     deltas: measures.map((_, i) => current && previous ? current[i] - previous[i] : null),
     approvalRate: decisions ? Math.round(100 * current[2] / decisions) : null,
     reviewRate: atlas.releases ? Math.round(100 * atlas.due / atlas.releases) : null,
     linked: Object.values(m.kinds).reduce((sum, n) => sum + n, 0),
   };
+}
+
+// Compare ordinal days only when both windows are complete.
+export function compareActivity({ series, prior, current, previous }, metric) {
+  const coverage = [...prior, ...series].filter(p => p.values !== null).length;
+  if (!current || !previous) return { coverage, comparison: null };
+  const base = previous[metric];
+  const change = current[metric] - base;
+  const ranked = series.map((point, index) => ({
+    index, change: point.values[metric] - prior[index].values[metric],
+  })).filter(row => row.change !== 0)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || b.index - a.index);
+  return { coverage, comparison: {
+    change, rate: base ? 100 * change / base : null, ranked,
+  } };
 }
 
 // Only the summary visible in the consent preview can reach the model.

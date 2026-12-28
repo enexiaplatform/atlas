@@ -19,9 +19,14 @@ export type Dashboard = Base & {
 export function analyticsRequest(input: unknown): Query;
 export function analyticsReport(input: Query, data: unknown): Dashboard;
 export function analyze(report: Dashboard): {
+  prior: { date: string; values: number[] | null }[];
   series: { date: string; values: number[] | null }[];
   current: number[] | null; previous: number[] | null; today: number[];
   deltas: (number | null)[]; approvalRate: number | null; reviewRate: number | null; linked: number;
+};
+export function compareActivity(data: ReturnType<typeof analyze>, metric: number): {
+  coverage: number;
+  comparison: null | { change: number; rate: number | null; ranked: { index: number; change: number }[] };
 };
 export function summary(report: Dashboard): Record<string, unknown>;
 export function reportDigest(report: Dashboard): Promise<string>;

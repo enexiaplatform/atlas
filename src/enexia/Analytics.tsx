@@ -1,3 +1,4 @@
+import { Notifications } from './Notifications';
 import { Goals } from './Goals';
 import { useEffect, useRef, useState } from 'react';
 import { analyze, compareActivity, measures, summary, type Advice, type Dashboard, type Period, type Scope } from '../../enexia/analytics.mjs';
@@ -208,6 +209,7 @@ export function Analytics({ host, token, home, spaces, back }: Props) {
       : <div key={key}>
         <p>Updated {result.report.asOf} at {result.time} UTC · Manual refresh · Atlas totals cover this workspace.
           {' '}{scope === 'personal' ? 'Your links and workflows only.' : 'Totals across active, connected members.'}</p>
+        {home.features.includes("activity") && <Notifications report={result.report} session={{ host, token }} />}
         <Goals report={result.report} session={{ host, token }} editable={home.role !== "auditor" && (scope === "personal" || home.role === "owner" || home.role === "admin")} />
         <Snapshot report={result.report} />
         {result.report.canBrief && <Brief report={result.report} session={{ host, token }}

@@ -42,3 +42,8 @@ import { goalReply, goalRequest, type GoalQuery } from '../../enexia/goals.mjs';
 export async function goals(session: AnalyticsSession, query: GoalQuery, signal: AbortSignal) {
   return goalReply(query, await post(session, goalRequest(query), signal, fetch));
 }
+
+import { notificationReply, notificationRequest, type NoticeQuery } from '../../enexia/notifications.mjs';
+export async function notices(session: AnalyticsSession, query: NoticeQuery, signal: AbortSignal) {
+  return notificationReply(await post(session, notificationRequest(query), signal, fetch));
+}

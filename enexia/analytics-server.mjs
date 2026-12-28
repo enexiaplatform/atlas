@@ -1,3 +1,4 @@
+import { notificationId, notifications } from './notifications.mjs';
 import { goalReply, goalsId } from './goals.mjs';
 import { permits } from './administration.mjs';
 import { analyticsId, analyticsReport, analyticsRequest, recommendation, reportDigest, summary } from './analytics.mjs';
@@ -15,6 +16,22 @@ export async function runAnalytics(input, ctx) {
   const { rights, organizationId, copilot } = ctx;
   requireValid(ctx.enabled === true && revision === rights?.revision
     && permits(rights, scope === 'team' ? 'teamAnalytics' : 'analytics'));
+  if (input.schema === notificationId) {
+    requireValid(permits(rights, 'activity'));
+    const selection = { workspaceId, revision, scope };
+    const report = await runAnalytics({ ...selection, schema: analyticsId, days: 7, action: 'report' }, ctx);
+    const { asOf, atlas, memoire } = report;
+    const cycle = asOf.slice(0,4) + '-Q' + Math.ceil(Number(asOf.slice(5,7)) / 3);
+    const query = { ...selection, schema: goalsId, action: 'goals', cycle };
+    const [entry] = goalReply(query, await ctx.policy(query));
+    const counts = { reviews: atlas.due, conflicts: memoire.challenged,
+      checkin: entry ? (Date.parse(asOf) - Date.parse(entry.day)) / 86400000 : 0 };
+    if (input.operation === 'read') requireValid(counts[input.rule] === input.value);
+    await ctx.check();
+    const result = notifications(await ctx.policy({ ...input, asOf }), asOf, counts);
+    await ctx.check();
+    return result;
+  }
   if (input.schema === goalsId) {
     requireValid(action !== "checkin" || (['owner','admin','member'].includes(rights.role) && (scope === "personal" || ["owner","admin"].includes(rights.role))));
     await ctx.portfolio({ asOf: new Date().toISOString().slice(0, 10) });

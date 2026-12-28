@@ -164,4 +164,59 @@ begin
 end;
 $$;
 revoke all on function enexia_private.goals(uuid,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+-- Per-recipient settings only. Never persist dashboard or goal contents here.
+create table enexia_private.notice_rules (
+  org_id uuid not null, provider_id uuid not null, workspace_id uuid not null, user_id uuid not null,
+  audience text not null check(audience in ('personal','team')),
+  rule text not null check(rule in ('reviews','conflicts','checkin')),
+  version integer not null, threshold integer not null check(threshold between 1 and 99),
+  mode text not null check(mode in ('on','mute','read','snooze')), expires date not null, seen bigint not null,
+  primary key(org_id,provider_id,workspace_id,user_id,audience,rule),
+  foreign key(org_id,provider_id,workspace_id) references enexia_private.analytics_spaces on delete cascade,
+  foreign key(org_id,user_id) references enexia_private.entity_owners(org_id,user_id) on delete cascade
+);
+alter table enexia_private.notice_rules enable row level security;
+revoke all on enexia_private.notice_rules from public,anon,authenticated,service_role;
+
+create function enexia_private.notification_settings(tenant uuid, provider uuid, person uuid, cmd jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  space_id uuid := (cmd->>'workspaceId')::uuid;
+  bucket text := cmd->>'scope';
+  selected_rule text := cmd->>'rule';
+  operation text := cmd->>'operation';
+  today date := (clock_timestamp() at time zone 'UTC')::date;
+  previous_version integer;
+  minimum_count integer;
+  output_rows jsonb;
+begin
+  if bucket is null or bucket not in ('personal','team') or cmd->>'asOf' is distinct from today::text
+    or cmd->>'schema' is distinct from 'enexia.notifications.v1' then raise exception 'Invalid selection'; end if;
+  perform 1 from enexia_private.analytics_spaces s
+    join enexia_private.entity_owners b on b.org_id=s.org_id and b.user_id=person
+    join enexia_private.routes w on w.org_id=s.org_id and w.provider_id=s.provider_id
+      and w.workspace_id=s.workspace_id and w.workflow_id='atlas.reference.review.v1'
+    where s.org_id=tenant and s.provider_id=provider and s.workspace_id=space_id for share of s,b,w;
+  if not found then raise exception 'Notifications unavailable' using errcode='42501'; end if;
+  if cmd->>'action'='configure' then
+    select n.version,n.threshold into previous_version,minimum_count from enexia_private.notice_rules n
+      where n.org_id=tenant and n.provider_id=provider and n.workspace_id=space_id
+        and n.user_id=person and n.audience=bucket and n.rule=selected_rule for update;
+    if coalesce(previous_version,0) is distinct from (cmd->>'version')::integer then raise exception 'Stale preference'; end if;
+    insert into enexia_private.notice_rules values(tenant,provider,space_id,person,bucket,selected_rule,
+      coalesce(previous_version,0)+1,case when operation='threshold' then (cmd->>'value')::integer
+        else coalesce(minimum_count,case when selected_rule='checkin' then 7 else 1 end) end,
+      case when operation in ('threshold','resume') then 'on' else operation end,today+1,
+      case when operation='read' then (cmd->>'value')::bigint else 0 end)
+    on conflict(org_id,provider_id,workspace_id,user_id,audience,rule) do update set
+      version=excluded.version,threshold=excluded.threshold,mode=excluded.mode,expires=excluded.expires,seen=excluded.seen;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('rule',n.rule,'version',n.version,'threshold',n.threshold,
+    'mode',n.mode,'until',n.expires,'seen',n.seen)),'[]'::jsonb) into output_rows
+    from enexia_private.notice_rules n where n.org_id=tenant and n.provider_id=provider
+      and n.workspace_id=space_id and n.user_id=person and n.audience=bucket;
+  return output_rows;
+end;
+$$;
+revoke all on function enexia_private.notification_settings(uuid,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
 commit;

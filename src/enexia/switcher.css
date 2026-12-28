@@ -103,3 +103,11 @@ button.enx-trigger:hover { background: #ffffff1c; color: white; }
   .enx-home > h3, .enx-home .ex-switch label { margin-top: 14px; }
   .enx-home .ex-shortcuts button { padding: 9px 11px; min-height: 58px; }
 }
+.en-market { font: 14px/1.5 system-ui,sans-serif; overflow-wrap: anywhere; }
+.en-market .em-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0; }
+.en-market .em-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap: 12px; }
+.en-market article { padding: 4px 14px; background: #faf8f9; border: 1px solid #e6dce0; border-radius: 12px; }
+.en-market small { color: #732946; font: 600 12px system-ui; }
+.en-market button,.en-market select,.en-market input { box-sizing: border-box; min-height: 38px; padding: 7px 12px; font: 14px system-ui; border-radius: 9px; background: white; color: #662340; border: 1px solid #d5bfc9; max-width: 100%; cursor: pointer; }
+.en-market input { flex: 1 1 190px; min-width: 0; cursor: text; }
+.en-market button:hover { background: #662340; color: white; }

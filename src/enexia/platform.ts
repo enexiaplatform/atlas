@@ -1,14 +1,15 @@
+import { defineApps } from './sdk.ts';
 /** Enexia shell v1. No dependency on a host router, storage, auth SDK or database. */
-export const version = '17.0.0';
+export const version = '18.0.0';
 
-export const apps = {
+export const apps = defineApps({
   memoire: { name: 'Memoire', purpose: 'Sales and follow-up', available: true },
   atlas: { name: 'Atlas', purpose: 'Knowledge and evidence', available: true },
   helm: { name: 'Helm', purpose: 'Decisions', available: false },
   sentinel: { name: 'Sentinel', purpose: 'Market intelligence', available: false },
   forge: { name: 'Forge', purpose: 'Commitments', available: false },
   flow: { name: 'Flow', purpose: 'Automation', available: false },
-} as const;
+});
 
 export type AppId = keyof typeof apps;
 export type ActiveApp = {

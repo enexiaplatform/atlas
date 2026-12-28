@@ -212,3 +212,39 @@ test('goal writes require current authority and team grants, auditors only read'
   for (const role of ['owner','admin']) assert.equal((await runAnalytics({ ...update, scope: 'team' },
     { ...ctx, rights: { ...rights, role } }))[0].version, 1);
 });
+
+import { notificationId, notifications, notificationRequest, notificationReply } from '../enexia/notifications.mjs';
+const inboxQuery = { schema: notificationId, workspaceId, revision: 3, scope: 'personal', action: 'notifications' };
+const counts = { reviews: 2, conflicts: 0, checkin: 7 };
+const pref = { rule: 'reviews', version: 1, threshold: 2, mode: 'read', until: date(1), seen: 2 };
+test('notifications deduplicate, reopen on change and expire at UTC midnight', () => {
+  const items = notifications([pref], asOf, counts);
+  assert.deepEqual(notificationReply(items).items.map(r => r.state), ['read','clear','new']);
+  assert.equal(notifications([pref], date(1), counts).items[0].state, 'new');
+  assert.equal(notifications([pref], asOf, { ...counts, reviews: 3 }).items[0].state, 'new');
+  for (const mode of ['mute','snooze']) {
+    assert.equal(notifications([{ ...pref, mode }], asOf, counts).items[0].state, mode);
+    assert.equal(notifications([{ ...pref, mode }], date(1), counts).items[0].state, mode === 'mute' ? mode : 'new');
+  }
+  assert.throws(() => notifications([pref,pref], asOf, counts));
+  assert.throws(() => notificationReply({ ...items, userId: org }));
+});
+test('notification settings reject forged scopes, unknown operations and invalid thresholds', () => {
+  const change = { ...inboxQuery, action: 'configure', rule: 'reviews', version: 0, operation: 'threshold', value: 3 };
+  assert.equal(notificationRequest(change), change);
+  for (const patch of [{ userId: org }, { organizationId: org }, { scope: 'all' }, { rule: 'custom' },
+    { operation: 'send' }, { value: 0 }, { value: 100 }, { value: 1.2 }, { version: -1 }])
+    assert.throws(() => notificationRequest({ ...change, ...patch }));
+});
+test('notifications require activity and live analytics access and never expose goal content', async () => {
+  const ctx = { enabled: true, rights, organizationId: org, portfolio: async () => atlas, check: async () => {},
+    copilot: { capability: () => ({}) }, policy: async q => q.action === 'analytics' ? memoire :
+      q.action === 'goals' ? [{ plan: objective, day: date(-8), version: 1 }] : [] };
+  await assert.rejects(runAnalytics(inboxQuery, ctx));
+  const allowed = { ...ctx, rights: { ...rights, features: [...features,'activity'] } };
+  const result = await runAnalytics(inboxQuery, allowed);
+  assert.equal(result.items[2].value, 8);
+  assert.ok(!JSON.stringify(result).includes(objective.title));
+  await assert.rejects(runAnalytics({ ...inboxQuery, scope: 'team' }, allowed));
+  await assert.rejects(runAnalytics(inboxQuery, { ...allowed, check: async () => { throw Error('Revoked'); } }));
+});

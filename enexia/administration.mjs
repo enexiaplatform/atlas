@@ -146,7 +146,7 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       return true;
     }
     // The agent orchestrator validates the receipt against the fresh evidence.
-    if (['agent','analytics','goals','checkin'].includes(input.action)) return data;
+    if (['agent','analytics','goals','checkin','notifications','configure'].includes(input.action)) return data;
     if (input.action === 'insights') return insightGraph(input.request, data);
     if (input.action === 'entities') return entityReply(app, input.request, data);
     if (input.action === 'launch') {

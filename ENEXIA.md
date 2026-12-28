@@ -1,4 +1,4 @@
-# Enexia v16 · Quarterly goals and performance reviews
+# Enexia v17 · Notifications and automation
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -492,3 +492,17 @@ Additional hosts can reuse Goals.tsx and enexia.goals.v1 with a registered sessi
 Dispatch goals and checkin through the authenticated analytics handler, verify workspace access and
 policy revision, and use the issuer for compare-and-append. Never accept user or tenant IDs in goal input.
 New apps still need explicit registration, issuer trust and integration tests.
+
+## In-app automation
+
+Use the updated administration.sql and analytics.sql in the fresh pilot bootstrap.
+Unified analytics → Open alerts requires activity and analytics grants. Team totals additionally
+require teamAnalytics and owner, admin or auditor access. Preferences always belong to the signed-in
+recipient, including on team views. No team policy changes or background email delivery.
+While open and visible the panel evaluates three threshold rules every minute. A hit produces
+one item per rule. Read status lasts for that count until UTC midnight. Snooze lasts until UTC
+midnight regardless of count. Mute persists. Saving a threshold enables the rule. Stale writes
+require refresh. Days since check-in is zero without a current-quarter objective.
+New registered hosts can reuse Notifications.tsx and enexia.notifications.v1 through a trusted
+session adapter. Keep tenant and recipient derived from the session. Add new metric readers only
+with explicit feature checks, scoped data access, schema validation and paired isolation tests.

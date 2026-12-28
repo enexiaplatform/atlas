@@ -1,3 +1,4 @@
+import { Marketplace } from './Marketplace';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apps, type ActiveApp, type ShellContext } from './platform';
 import { launchAddress, loadHome, workspaceRequest, type Home, type Session, type Shortcut } from './workspace';
@@ -13,6 +14,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
   const dialog = useRef<HTMLDialogElement>(null);
   const current = useRef<AbortController | null>(null);
   const heading = useId();
+  const [market, browse] = useState(false);
   const [spaces, analyze] = useState<AnalyticsSpace[]>();
   const [home, display] = useState<Home>();
   const [selected, select] = useState('');
@@ -24,6 +26,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
   function reset() {
     current.current?.abort();
     current.current = null;
+    browse(false);
     analyze(undefined);
     select('');
     display(undefined);
@@ -79,7 +82,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
     if (!home) return;
     const timer = window.setTimeout(() => dialog.current?.close(), 60000);
     return () => window.clearTimeout(timer);
-  }, [home, spaces]);
+  }, [home, spaces, market]);
   return <>
     <button type="button" className="enx-trigger" aria-haspopup="dialog" aria-label="Enexia apps"
       title="Enexia Home" onClick={() => { dialog.current?.showModal(); refresh(); }}>
@@ -87,15 +90,17 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
         {[1, 11].flatMap(x => [1, 11].map(y => <rect key={x + '-' + y} x={x} y={y} width="8" height="8" rx="2" />))}
       </svg>
     </button>
-    <dialog ref={dialog} aria-labelledby={heading} className={spaces ? "enx-dialog enx-home ex-wide" : "enx-dialog enx-home"} onClose={reset}
+    <dialog ref={dialog} aria-labelledby={heading} className={spaces || market ? "enx-dialog enx-home ex-wide" : "enx-dialog enx-home"} onClose={reset}
       onKeyDown={event => event.stopPropagation()}>
       <div className="enx-heading">
-        <h2 id={heading}>{spaces ? 'Unified analytics' : 'Enexia Home'}</h2>
+        <h2 id={heading}>{market ? 'App Marketplace' : spaces ? 'Unified analytics' : 'Enexia Home'}</h2>
         <button type="button" aria-label="Close Enexia Home" onClick={() => dialog.current?.close()}>×</button>
       </div>
       {error ? <div><p role="alert">Access changed or could not be verified.</p>
         <button className="ex-action" type="button" onClick={refresh}>Check again</button></div>
-        : !home ? <p role="status">Checking your organization…</p> : spaces ?
+        : !home ? <p role="status">Checking your organization…</p> : market ?
+          <Marketplace host={host} home={home} token={workspace.token} back={refresh}
+            allowed={context.launch} launch={launch} busy={busy} /> : spaces ?
           <Analytics host={host} token={workspace.token} home={home} spaces={spaces} back={refresh} /> : <>
           <section className="ex-summary">
             <div><span>{apps[host].name} / {home.role}</span><h3>{home.organization}</h3>
@@ -113,6 +118,8 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
             <button type="button" key={item.name} disabled={busy} onClick={() => {
               dialog.current?.close(); item.open();
             }}><strong>{item.name}</strong><small>{item.detail}</small></button>)}</div>
+          <button type="button" className="ex-analytics-open" disabled={busy} onClick={() => browse(true)}>
+            <strong>App Marketplace</strong><span>Browse apps →</span></button>
           <h3>Applications</h3>
           {home.apps.map(id => {
             if (!Object.hasOwn(apps, id) || !apps[id].available || (id !== host && !context.launch.includes(id))) return null;

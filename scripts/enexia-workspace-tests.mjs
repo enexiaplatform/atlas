@@ -89,3 +89,46 @@ test('arrival removes even malformed hints and cannot send browser credentials o
       revision: 2, apps: ['atlas'] });
   }));
 });
+
+import { defineApps, marketplace } from '../src/enexia/sdk.ts';
+import { apps } from '../src/enexia/platform.ts';
+
+test('SDK validates immutable manifests and supports independent host adapters', async () => {
+  const extra = { name: 'Example', purpose: 'Review', available: true };
+  for (const item of [{ ...extra, url: 'https://example.org' }, { ...extra, name: '' }, { ...extra, available: 1 }])
+    assert.throws(() => defineApps({ extra: item }));
+  assert.throws(() => defineApps({ ...apps, extra: apps.memoire }));
+  const registry = defineApps({ ...apps, extra });
+  assert.ok(Object.isFrozen(registry.extra));
+  const expected = randomUUID();
+  const signal = new AbortController().signal;
+  const client = marketplace(registry, 'extra', expected, 3, async (body, passed) => {
+    assert.equal(passed, signal);
+    assert.equal(body.expected, expected);
+    const write = body.action === 'installation';
+    return { revision: write ? 4 : 3, registered: ['extra','atlas'], installed: write ? ['extra','atlas'] : ['extra'] };
+  });
+  await assert.rejects(client.setInstalled('atlas', true, signal));
+  await client.list(signal);
+  for (const key of ['extra','helm','memoire']) await assert.rejects(client.setInstalled(key, true, signal));
+  assert.equal((await client.setInstalled('atlas', true, signal)).revision, 4);
+  await assert.rejects(client.setInstalled('atlas', true, signal));
+});
+
+test('marketplace rejects malformed projections, revoked sessions and caller overrides', async () => {
+  const expected = randomUUID();
+  const body = { action: 'installation', expected, revision: 3, key: 'atlas', enabled: false };
+  assert.deepEqual(command(body), body);
+  for (const patch of [{ key: 'flow' }, { enabled: 1 }, { key: 'analytics' }, { organizationId: expected }, { actor: expected }])
+    assert.throws(() => command({ ...body, ...patch }));
+  const signal = new AbortController().signal;
+  const data = { revision: 3, registered: ['memoire','atlas'], installed: ['memoire'] };
+  for (const patch of [{ revision: 4 }, { members: [] }, { registered: ['memoire','flow'] },
+    { installed: ['atlas'] }, { registered: ['memoire','memoire'] }]) {
+    const client = marketplace(apps, 'memoire', expected, 3, async () => ({ ...data, ...patch }));
+    await assert.rejects(client.list(signal));
+  }
+  const abort = new AbortController();
+  const client = marketplace(apps, 'memoire', expected, 3, async () => { abort.abort(); return data; });
+  await assert.rejects(client.list(abort.signal));
+});

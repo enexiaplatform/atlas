@@ -184,7 +184,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent','analytics','notifications') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent','analytics','notifications','catalog') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -282,7 +282,23 @@ begin
   if actor_role not in ('owner','admin','auditor') then
     raise exception 'Administration unavailable' using errcode='42501';
   end if;
-  if op<>'snapshot' then
+  if op in ('catalog','installation') then
+    if actor_role<>'owner' or (p_command->>'expected')::uuid is distinct from pol.canonical_id then
+      raise exception 'Marketplace unavailable' using errcode='42501';
+    end if;
+    if (p_command->>'revision')::int is distinct from pol.revision then
+      raise exception 'Refresh required' using errcode='PT409';
+    end if;
+    if op='installation' then
+      if not exists(select 1 from enexia_private.policy_clients k where k.org_id=tenant
+        and k.app=p_command->>'key' and k.app<>p_app) or
+        ((p_command->>'key')=any(pol.apps)) is not distinct from (p_command->>'enabled')::boolean then
+        raise exception 'Invalid app transition' using errcode='42501';
+      end if;
+      op := 'toggle';
+    end if;
+  end if;
+  if op not in ('snapshot','catalog') then
     if actor_role='auditor' then raise exception 'Read only' using errcode='42501'; end if;
     expected := (p_command->>'revision')::int;
     if expected is distinct from pol.revision then raise exception 'Refresh required' using errcode='PT409'; end if;
@@ -361,6 +377,10 @@ begin
     update enexia_private.policies set revision=revision+1 where org_id=tenant returning * into pol;
     insert into enexia_private.policy_log(org_id,revision,actor,app,operation,target,previous,updated)
       values(tenant,pol.revision,p_user,p_app,op,object_id,prior,revised);
+  end if;
+  if p_command->>'action' in ('catalog','installation') then
+    return jsonb_build_object('revision',pol.revision,'installed',pol.apps,'registered',
+      (select array_agg(k.app order by k.app) from enexia_private.policy_clients k where k.org_id=tenant));
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('id',m.user_id,'name',coalesce(u.email,m.user_id::text),
       'role',coalesce(e.role,'member'),'department',e.department,'active',coalesce(e.active,false),

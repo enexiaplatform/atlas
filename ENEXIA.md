@@ -1,4 +1,4 @@
-# Enexia v17 · Notifications and automation
+# Enexia v18 · App Marketplace and SDK
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -506,3 +506,33 @@ require refresh. Days since check-in is zero without a current-quarter objective
 New registered hosts can reuse Notifications.tsx and enexia.notifications.v1 through a trusted
 session adapter. Keep tenant and recipient derived from the session. Add new metric readers only
 with explicit feature checks, scoped data access, schema validation and paired isolation tests.
+
+## First-party App Marketplace
+
+Open Enexia Home → App Marketplace. Search by name or purpose. Preview entries have no launch
+or installation controls. Only owners manage registered peer apps. The active host stays enabled.
+Enabling an app restores prior assignments. Disabling it preserves records and member assignments,
+revokes pending launches through the policy revision and stops connected features. The admin audit
+records both operations as app toggles. A stale revision requires reopening Home. Use the updated
+administration.sql on a fresh isolated issuer. The pilot does not install remote code.
+
+### TypeScript SDK v1
+
+Import defineApps and marketplace from src/enexia/sdk.ts. The host supplies an authenticated
+transport bound to the active organization. Use the signed-in workspace revision for each client.
+
+```ts
+const registry = defineApps({ ...apps, example: {
+  name: 'Example', purpose: 'Review', available: false
+} })
+const client = marketplace(registry, host, home.active, home.revision,
+  (body, signal) => workspaceRequest(host, token, body, signal))
+const catalog = await client.list(signal)
+// Only after the owner confirms a registered peer and the SDK loads its state:
+await client.setInstalled(peerId, true, signal)
+// Fetch a fresh Home before another action.
+```
+
+To release another app, register its ID, origins and session adapter on both hosts and the issuer,
+add organization policy clients and explicit member assignments, and test isolated credentials,
+revocation and launch validation before changing availability. Each workflow needs separate grants.

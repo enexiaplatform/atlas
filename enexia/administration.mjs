@@ -24,7 +24,11 @@ export function command(value) {
   }
   requireValid(Number.isSafeInteger(value?.revision) && value.revision > 0 && value.revision <= 2147483647);
   const fields = ['action', 'revision'];
-  if (action === 'launch') {
+  if (action === 'catalog' || action === 'installation') {
+    exact(value, [...fields, 'expected', ...(action === 'installation' ? ['key','enabled'] : [])]);
+    uuid(value.expected);
+    if (action === 'installation') requireValid(apps.includes(value.key) && typeof value.enabled === 'boolean');
+  } else if (action === 'launch') {
     exact(value, [...fields, 'target', 'expected']);
     uuid(value.expected);
     requireValid(apps.includes(value.target));
@@ -104,6 +108,11 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
   const linked = (id, target) => origins.has(app) && origins.has(target) && app !== target
     && organizations.find(org => org.id === id)?.apps.includes(target);
   async function request({ organizationId, subject, accessToken, session }, input = { action: 'access' }) {
+    const marketplace = ['catalog','installation'].includes(input.action);
+    if (marketplace) {
+      command(input);
+      requireValid(input.expected === organizationId && (input.action === 'catalog' || linked(organizationId, input.key)));
+    }
     if (input.action === 'launch') {
       requireValid(input.expected === organizationId && linked(organizationId, input.target));
     }
@@ -140,6 +149,14 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
     const limit = input.action === 'analytics' ? 32768 : input.action === 'agent' ? 4096 : input.action === 'insights' ? 131072
       : ['access', 'inspect', 'bind', 'workspace', 'launch'].includes(input.action) ? 16384 : 524288;
     const data = await readJson(response, limit);
+    if (marketplace) {
+      exact(data, ['revision','installed','registered']);
+      requireValid(data.revision === input.revision + Number(input.action === 'installation'));
+      for (const ids of [data.registered, data.installed]) requireValid(Array.isArray(ids)
+        && ids.includes(app) && ids.every(id => apps.includes(id)) && new Set(ids).size === ids.length);
+      const registered = data.registered.filter(id => id === app || linked(organizationId, id));
+      return { revision: data.revision, registered, installed: data.installed.filter(id => registered.includes(id)) };
+    }
     if (input.action === 'reserve') {
       exact(data, ['reserved']);
       requireValid(data.reserved === true);

@@ -1,0 +1,33 @@
+.enx-control {
+  display:inline-flex; flex:none; align-items:center; justify-content:center;
+  background:transparent; color:inherit; border:1px solid #ab97a666; border-radius:10px;
+  padding:7px; cursor:pointer; min-height:34px; min-width:34px;
+}
+dialog.enx-admin {
+  box-sizing:border-box; width:min(660px,94vw); max-height:86dvh; overflow:auto; margin:auto;
+  padding:22px; border:0; border-radius:16px; background:#fff; color:#242027;
+  font:14px/1.5 system-ui,sans-serif; text-align:left; overflow-wrap:anywhere; box-shadow:0 18px 70px #20142333;
+}
+.enx-admin::backdrop { background:#1d172465; }
+.enx-admin h2 { margin:0 auto 0 0; font:700 20px/1.25 system-ui; }
+.enx-admin h3 { margin:16px 0 8px; font:bold 16px/1.4 system-ui; }
+.enx-admin p { color:#66535f; font-size:13px; margin:10px 0; }
+.enx-admin .ena-line { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+.enx-admin .ena-line strong { margin-right:auto; }
+.enx-admin button,.enx-admin input:not([type=checkbox]),.enx-admin select {
+  padding:8px 10px; border:1px solid #dacdd4; background:white; border-radius:8px; color:#392435;
+  max-width:100%; min-width:0; font:14px/1.4 system-ui;
+}
+.enx-admin button { color:#732240; cursor:pointer; font-weight:600; font-size:13px; }
+.enx-admin input:not([type=checkbox]) { flex:1; min-width:144px; }
+.enx-admin input[type=search] { width:100%; }
+.enx-admin input[type=checkbox] { accent-color:#752141; width:16px; height:16px; margin:0; }
+.enx-admin label { display:inline-flex; align-items:center; gap:5px; padding:6px 5px 6px 0; }
+.enx-admin button:hover { background:#f9eef1; }
+.enx-admin button[aria-pressed=true],.enx-admin .ena-apply { background:#742341; color:white; border-color:#742341; }
+.enx-admin button:disabled { opacity:.5; cursor:default; }
+.enx-admin details,.enx-admin .ena-rule { border-top:1px solid #e6dfe3; padding:12px 0; }
+.enx-admin summary { font-weight:600; cursor:pointer; }
+.enx-admin section { margin-top:18px; }
+.enx-control:focus-visible,.enx-admin :focus-visible { outline:3px solid #b66482; outline-offset:2px; }
+@media(max-width:420px) { dialog.enx-admin { padding:14px; } .enx-admin button { padding:7px; } }

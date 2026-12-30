@@ -1,0 +1,87 @@
+name: Verify Atlas
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: node scripts/enexia-release.mjs
+      - run: npm ci
+      - run: npm run contracts:check
+      - run: npm test
+      - run: npm run test:pg
+      - uses: actions/checkout@v4
+        with:
+          repository: enexiaplatform/memoire
+          ref: ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732
+          path: .local/memoire-receiver
+          persist-credentials: false
+      - run: npm ci --prefix .local/memoire-receiver
+      - run: npm run test:interop
+        env:
+          MEMOIRE_CHECKOUT: .local/memoire-receiver
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - name: Run receiver against disposable GoTrue and PostgREST
+        env:
+          MEMOIRE_CHECKOUT: .local/memoire-receiver
+          ATLAS_DISPOSABLE_SUPABASE_DIR: ${{ runner.temp }}/atlas-disposable
+        run: |
+          mkdir "$ATLAS_DISPOSABLE_SUPABASE_DIR"
+          (cd "$ATLAS_DISPOSABLE_SUPABASE_DIR" && supabase init && supabase start -x studio,storage-api,imgproxy,realtime,edge-runtime,logflare,vector,postgres-meta,inbucket,supavisor >/dev/null)
+          npm run test:interop
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Record the verified M03 release pair
+        env:
+          EXPECTED_ATLAS_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+          const head = cwd => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
+          const manifest = JSON.parse(readFileSync('docs/m03-staging-manifest.json', 'utf8'));
+          const atlasGitHead = head('.');
+          const memoireGitHead = head('.local/memoire-receiver');
+          assert.equal(atlasGitHead, process.env.EXPECTED_ATLAS_HEAD);
+          assert.equal(memoireGitHead, manifest.memoire.gitHead);
+          mkdirSync('test-results', { recursive: true });
+          writeFileSync('test-results/release-binding.json', JSON.stringify({
+            atlasRepository: process.env.GITHUB_REPOSITORY,
+            atlasGitHead,
+            memoireRepository: 'enexiaplatform/memoire',
+            memoireGitHead,
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: process.env.GITHUB_RUN_ATTEMPT
+          }, null, 2) + '\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-m03-release-binding
+          path: test-results/release-binding.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-browser-evidence
+          path: |
+            test-results/*.png
+            test-results/report-print.pdf
+            test-results/decision-print.pdf
+            test-results/atlas-decision-brief.md
+            test-results/atlas-decision-draft.json
+            test-results/atlas-proposed-action-plan.json

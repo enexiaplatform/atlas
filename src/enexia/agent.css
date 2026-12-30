@@ -1,6 +1,6 @@
-.enx-agent { border-block: 1px solid #e2d9de; margin-top: 14px; padding-top: 12px; }
-.enx-agent > strong { color: #702343; font-size: 15px; }
-.enx-agent .ea-plan { border-left: 3px solid #9c536a; padding-inline-start: 12px; margin-bottom: 14px; }
+.enx-agent { border-block: 1px solid var(--en-border); margin-top: 14px; padding-top: 12px; }
+.enx-agent > strong { color: var(--en-brand); font-size: 15px; }
+.enx-agent .ea-plan { border-left: 3px solid var(--en-brand); padding-inline-start: 12px; margin-bottom: 14px; }
 .enx-agent .ea-plan ol { margin: 10px 0; }
 .enx-agent .ea-plan li { padding-bottom: 3px; }
 .enx-agent .ea-plan small { overflow-wrap: anywhere; }

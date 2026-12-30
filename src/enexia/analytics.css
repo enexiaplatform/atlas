@@ -2,62 +2,62 @@
 .enx-home .ex-analytics-open {
   width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
   margin-top: 12px; border: 1px solid var(--edge); background: var(--paper); color: var(--wine);
-  font: 14px/1.5 system-ui; padding: 13px; border-radius: 12px; cursor: pointer;
+  font: 14px/1.5 var(--en-font); padding: 13px; border-radius: 12px; cursor: pointer;
 }
 .enx-home .ex-analytics-open:hover { border-color: var(--wine); }
-.enx-bi { font: 14px/1.5 system-ui,sans-serif; font-variant-numeric: tabular-nums; color: #30232b; }
+.enx-bi { font: 14px/1.5 var(--en-font); font-variant-numeric: tabular-nums; color: var(--en-ink); }
 .enx-bi * { box-sizing: border-box; min-width: 0; }
-.enx-bi .eb-row, .enx-bi .eb-controls, .enx-bi .eb-tabs, .enx-bi .eb-today {
+.enx-bi .eb-row, .enx-bi .eb-controls, .enx-bi .eb-today {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
 }
 .enx-bi .eb-row { justify-content: space-between; margin: 8px 0; }
 .enx-bi .eb-controls { gap: 10px; margin-top: 14px; justify-content: space-between; }
 .enx-bi button, .enx-bi select {
-  display: inline-flex; align-items: center; background: white; color: #602541; min-height: 36px;
-  border: 1px solid #ded2d8; padding: 6px 10px; border-radius: 9px; cursor: pointer; margin: 0;
-  font: 600 13px/1.35 system-ui; white-space: normal; max-width: 100%; height: auto;
+  display: inline-flex; align-items: center; background: white; color: var(--en-brand); min-height: 36px;
+  border: 1px solid var(--en-border); padding: 6px 10px; border-radius: var(--en-radius); cursor: pointer; margin: 0;
+  font: 600 13px/1.35 var(--en-font); white-space: normal; max-width: 100%; height: auto;
 }
 .enx-bi select { flex: 1 1 150px; width: auto; }
-.enx-bi button:hover { border-color: #732946; }
-.enx-bi button[aria-pressed="true"] { background: #702343; color: white; border-color: #702343; }
+.enx-bi button:hover { border-color: var(--en-brand); }
+.enx-bi button[aria-pressed="true"] { background: var(--en-brand); color: white; border-color: var(--en-brand); }
 .enx-bi button:disabled { opacity: .55; cursor: default; }
-.enx-bi p, .enx-bi small { font: 13px/1.5 system-ui; color: #685762; margin: 10px 0; }
-.enx-bi h3 { margin: 0; font: 650 16px/1.4 system-ui; text-transform: none; letter-spacing: normal; color: #322331; }
-.enx-bi .eb-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-block: 1px solid #dfd1da; }
+.enx-bi p, .enx-bi small { font: 13px/1.5 var(--en-font); color: var(--en-muted); margin: 10px 0; }
+.enx-bi h3 { margin: 0; font: 650 16px/1.4 var(--en-font); text-transform: none; letter-spacing: normal; color: var(--en-ink); }
+.enx-bi .eb-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border-block: 1px solid var(--en-border); }
 .enx-bi .eb-summary > div { display: grid; align-content: start; gap: 3px; margin: 14px 0; padding: 0 14px; }
-.enx-bi .eb-summary > div + div { border-left: 1px solid #dfd1da; }
+.enx-bi .eb-summary > div + div { border-left: 1px solid var(--en-border); }
 .enx-bi .eb-summary small { font-weight: 600; margin: 0; }
-.enx-bi .eb-summary strong { font: 650 30px/1.25 system-ui; color: #68213c; letter-spacing: -.03em; }
-.enx-bi .eb-summary span { font-size: 12px; color: #675362; }
-.enx-bi .eb-today { margin: 12px 0; padding: 12px 14px; background: #f9f2f5; border-radius: 10px; gap: 8px 20px; font-size: 13px; }
-.enx-bi .eb-today b { margin-left: 4px; color: #702343; }
+.enx-bi .eb-summary strong { font: 650 30px/1.25 var(--en-font); color: var(--en-brand); letter-spacing: -.03em; }
+.enx-bi .eb-summary span { font-size: 12px; color: var(--en-muted); }
+.enx-bi .eb-today { margin: 12px 0; padding: 12px 14px; background: var(--en-soft); border-radius: var(--en-radius); gap: 8px 20px; font-size: 13px; }
+.enx-bi .eb-today b { margin-left: 4px; color: var(--en-brand); }
 .enx-bi .eb-body { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 22px; }
 .enx-bi .eb-body section { padding: 6px 0; }
 .enx-bi .eb-trends > .eb-row:first-child, .enx-bi .eb-trends small { margin: 0 0 6px; }
 .enx-bi .eb-trends button { font-size: 12px; padding: 5px 7px; }
-.enx-bi .eb-plot { height: 105px; display: flex; margin: 18px 0 0; gap: 1px; border-bottom: 1px solid #dbcbd4;
-  background: repeating-linear-gradient(to top,transparent 0 33px,#eee5eb 33px 34px); }
+.enx-bi .eb-plot { height: 105px; display: flex; margin: 18px 0 0; gap: 1px; border-bottom: 1px solid var(--en-border);
+  background: repeating-linear-gradient(to top,transparent 0 33px,var(--en-border) 33px 34px); }
 .enx-bi .eb-plot > div { flex: 1; display: flex; justify-content: center; align-items: end; }
-.enx-bi .eb-plot span { width: 84%; max-width: 26px; min-height: 2px; background: #862e50; border-radius: 4px 4px 0 0; }
-.enx-bi .eb-gap { background: repeating-linear-gradient(135deg,#fff 0 4px,#eee6e9 4px 6px); }
-.enx-bi .eb-plot [data-focus="true"] { outline: 1px solid #34726a; }
-.enx-bi input[type="range"] { cursor: pointer; width: 100%; height: 20px; margin: 5px 0; padding: 0; accent-color: #702343; }
-.enx-bi .eb-empty { border: 1px dashed #dac9d0; border-radius: 8px; padding: 15px; }
-.enx-bi table { font: 13px/1.4 system-ui; width: 100%; border-collapse: collapse; table-layout: fixed; }
-.enx-bi th, .enx-bi td { padding: 8px 4px; border-bottom: 1px solid #e8dde3; font-size: inherit; text-align: right;
+.enx-bi .eb-plot span { width: 84%; max-width: 26px; min-height: 2px; background: var(--en-brand); border-radius: 4px 4px 0 0; }
+.enx-bi .eb-gap { background: repeating-linear-gradient(135deg,var(--en-surface) 0 4px,var(--en-border) 4px 6px); }
+.enx-bi .eb-plot [data-focus="true"] { outline: 1px solid var(--en-success); }
+.enx-bi input[type="range"] { cursor: pointer; width: 100%; height: 20px; margin: 5px 0; padding: 0; accent-color: var(--en-brand); }
+.enx-bi .eb-empty { border: 1px dashed var(--en-field); border-radius: var(--en-radius); padding: 15px; }
+.enx-bi table { font: 13px/1.4 var(--en-font); width: 100%; border-collapse: collapse; table-layout: fixed; }
+.enx-bi th, .enx-bi td { padding: 8px 4px; border-bottom: 1px solid var(--en-border); font-size: inherit; text-align: right;
   white-space: normal; text-transform: none; letter-spacing: normal; color: inherit; background: transparent; }
 .enx-bi th:first-child { text-align: left; width: 35%; }
-.enx-bi tr[data-selected="true"] { color: #762647; }
+.enx-bi tr[data-selected="true"] { color: var(--en-brand); }
 .enx-bi .eb-kind { display: grid; grid-template-columns: 108px 1fr auto; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; }
-.enx-bi .eb-kind div { background: #f2eaee; height: 7px; border-radius: 4px; }
-.enx-bi .eb-kind i { display: block; height: 100%; background: #327269; border-radius: 4px; }
-.enx-bi .eb-focus { border-top: 1px solid #dfd1da; margin-top: 6px; }
-.enx-bi .eb-focus b { color: #732946; }
-.enx-bi details { padding: 10px 0; border-top: 1px solid #e8dde3; margin-top: 6px; }
-.enx-bi summary { cursor: pointer; font-weight: 600; color: #702343; }
-.enx-bi pre, .enx-bi .eb-list { max-height: 175px; overflow: auto; white-space: pre-wrap; padding: 8px; background: #faf8f9; color: #372531; }
+.enx-bi .eb-kind div { background: var(--en-soft); height: 7px; border-radius: 4px; }
+.enx-bi .eb-kind i { display: block; height: 100%; background: var(--en-success); border-radius: 4px; }
+.enx-bi .eb-focus { border-top: 1px solid var(--en-border); margin-top: 6px; }
+.enx-bi .eb-focus b { color: var(--en-brand); }
+.enx-bi details { padding: 10px 0; border-top: 1px solid var(--en-border); margin-top: 6px; }
+.enx-bi summary { cursor: pointer; font-weight: 600; color: var(--en-brand); }
+.enx-bi pre, .enx-bi .eb-list { max-height: 175px; overflow: auto; white-space: pre-wrap; padding: 8px; background: var(--en-paper); color: var(--en-ink); }
 .enx-bi .eb-ai label { display: flex; align-items: center; gap: 6px; margin: 10px 0; }
-.enx-bi input[type="checkbox"] { width: 17px; height: 17px; accent-color: #702343; }
+.enx-bi input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--en-brand); }
 @media (max-width: 760px) {
   .enx-bi .eb-body { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .enx-bi .eb-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -66,18 +66,18 @@
   .enx-bi button, .enx-bi select { min-height: 42px; }
   .enx-bi table { font-size: 12px; }
 }
-.enx-bi .eb-compare { margin-top: 12px; padding: 10px; background: #faf6f8; border-radius: 8px; overflow-wrap: anywhere; }
+.enx-bi .eb-compare { margin-top: 12px; padding: 10px; background: var(--en-paper); border-radius: var(--en-radius); overflow-wrap: anywhere; }
 .enx-bi .eb-jumps { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .enx-bi .eb-jumps small { flex-basis: 100%; }
 .enx-bi .eb-jumps button { font-size: 12px; padding: 5px 7px; }
 .enx-bi .eb-plot > div { position: relative; }
-.enx-bi .eb-plot i { position: absolute; width: 100%; max-width: 30px; height: 3px; background: #17665f; box-shadow: 0 1px white; }
-.enx-bi .eg { margin: 14px 0; padding: 12px; border: 1px solid #ded2d8; border-radius: 12px; overflow-wrap: anywhere; }
-.enx-bi .eg progress { display: block; width: 100%; height: 10px; accent-color: #17665f; }
-.enx-bi .eg fieldset { margin: 10px 0; padding: 10px; border: 1px solid #ded2d8; border-radius: 8px; }
-.enx-bi .eg input { display: block; width: 100%; background: white; color: #30232b; padding: 7px; border: 1px solid #b89eac; border-radius: 6px; font: 16px system-ui; }
+.enx-bi .eb-plot i { position: absolute; width: 100%; max-width: 30px; height: 3px; background: var(--en-success); box-shadow: 0 1px white; }
+.enx-bi .eg { margin: 14px 0; padding: 12px; border: 1px solid var(--en-border); border-radius: 12px; overflow-wrap: anywhere; }
+.enx-bi .eg progress { display: block; width: 100%; height: 10px; accent-color: var(--en-success); }
+.enx-bi .eg fieldset { margin: 10px 0; padding: 10px; border: 1px solid var(--en-border); border-radius: var(--en-radius); }
+.enx-bi .eg input { display: block; width: 100%; background: white; color: var(--en-ink); padding: 7px; border: 1px solid var(--en-field); border-radius: 6px; font: 16px var(--en-font); }
 .enx-bi .eg-values { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 6px; text-transform: capitalize; }
-.enx-bi .eg button[type=submit] { color: white; background: #702343; }
-.enx-bi .en-rule legend { font-weight: 650; max-width: 100%; white-space: normal; color: #702343; }
+.enx-bi .eg button[type=submit] { color: white; background: var(--en-brand); }
+.enx-bi .en-rule legend { font-weight: 650; max-width: 100%; white-space: normal; color: var(--en-brand); }
 .enx-bi .en-rule label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .enx-bi .en-rule input { width: 74px; }

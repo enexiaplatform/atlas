@@ -1,21 +1,21 @@
 .enx-copilot {
-  margin: 12px 0; padding: 14px; border: 1px solid #dec7d1;
-  border-radius: 12px; background: #fdf9fa; overflow-wrap: anywhere;
+  margin: 12px 0; padding: 14px; border: 1px solid var(--en-border);
+  border-radius: 12px; background: var(--en-paper); overflow-wrap: anywhere;
 }
 .enx-copilot .ec-actions, .enx-copilot .ec-check {
   display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 10px 0;
 }
 .enx-copilot .ec-actions button { font-size: 13px; padding: 6px 9px; }
-.enx-copilot button[aria-pressed="true"] { color: #702343; border-color: #702343; background: #f6e7ec; }
+.enx-copilot button[aria-pressed="true"] { color: var(--en-brand); border-color: var(--en-brand); background: var(--en-soft); }
 .enx-copilot details, .enx-copilot .ec-result { padding-top: 12px; }
-.enx-copilot summary { cursor: pointer; color: #702343; font-weight: 600; }
+.enx-copilot summary { cursor: pointer; color: var(--en-brand); font-weight: 600; }
 .enx-copilot input[type="text"], .enx-copilot textarea {
   box-sizing: border-box; width: 100%; display: block; margin-top: 6px;
 }
-.enx-copilot input[type="checkbox"] { width: 16px; height: 16px; accent-color: #702343; }
+.enx-copilot input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--en-brand); }
 .enx-copilot textarea {
-  resize: vertical; color: #332434; font: inherit; border: 1px solid #dec7d1; border-radius: 8px; padding: 8px;
+  resize: vertical; color: var(--en-ink); font: inherit; border: 1px solid var(--en-border); border-radius: var(--en-radius); padding: 8px;
 }
 .enx-copilot ol { margin: 6px 0 12px; padding-inline-start: 18px; }
-.enx-copilot li { border-top: 1px solid #eadce1; padding-block: 8px; }
-.enx-copilot .ec-note { border-left: 2px solid #702343; padding-left: 8px; color: #332434; }
+.enx-copilot li { border-top: 1px solid var(--en-border); padding-block: 8px; }
+.enx-copilot .ec-note { border-left: 2px solid var(--en-brand); padding-left: 8px; color: var(--en-ink); }

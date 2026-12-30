@@ -1,4 +1,73 @@
-# Enexia v19 · Organization governance
+# Enexia v20 · Unified design system and UX
+
+The Enexia surfaces in Memoire and Atlas share the same design files. The
+native CRM and knowledge vault retain their own layouts. The v19 issuer,
+workflow grants, roles and session checks are unchanged.
+
+## Using the shared interface
+
+- Home groups analytics and Marketplace together, hides empty shortcuts and
+  counts the apps that this host can display. Changing a signed-in session
+  closes an open Home panel.
+- Use Left, Right, Home and End within a choice group to move focus. Enter
+  or Space activates the focused button. Tab and Escape retain their native
+  behavior. Arrow navigation reverses for right-to-left groups.
+- Filter members and apps with words in any order, including unaccented
+  Vietnamese. Clearing the filter returns focus to its field. Canceling an
+  installation change returns focus to the originating action.
+- The controls inside Enexia panels use a larger target on small screens
+  and coarse pointers. Focus rings, text labels, reduced motion and forced
+  colors support keyboard and high-contrast use.
+
+## Adding a host
+
+Use the relative paths listed in enexia.lock.json. Import the React
+components from src/enexia/Design.tsx and use an enx-surface boundary for
+a new panel. Existing dialogs already define their own token boundaries.
+No document-wide rules, font downloads, storage or platform clients are
+required by the presentation helpers.
+
+| Component | Responsibility |
+| --- | --- |
+| PanelHeading | Use the title ID for the native dialog's aria-labelledby and provide a close handler |
+| ChoiceGroup | Pass direct native buttons with aria-pressed, explicit labels and click handlers |
+| FilterField | Keep the query in local component state and filter only the authorized collection |
+| AppMark | Supply the display name from the reviewed registry |
+| StatusBadge | Pair a tone with descriptive status text |
+
+Example for an independent React surface
+
+```tsx
+import { useState } from 'react';
+import { ChoiceGroup, StatusBadge } from './enexia/Design';
+
+export function ViewPicker() {
+  const [view, select] = useState('List');
+  return <section className="enx-surface" aria-label="View settings">
+    <ChoiceGroup label="Layout">
+      {['List', 'Board'].map(name => <button key={name} type="button"
+        aria-pressed={view === name} onClick={() => select(name)}>{name}</button>)}
+    </ChoiceGroup>
+    <StatusBadge tone="current">{view}</StatusBadge>
+  </section>;
+}
+```
+
+A host may set --enx-brand and --enx-font on its wrapper. Recheck contrast
+against light backgrounds and white text after changing the accent. Keep
+authorization and navigation in the host adapter. A display label, badge or
+filter never authorizes a route. Register and test a new application under
+the identity and governance rules below before making it available.
+
+## Verification and rollback
+
+Run node --test scripts/enexia-contract.mjs in each checkout, then run
+node scripts/enexia-release.mjs ../atlas from Memoire. Verify both host
+builds and the paired Chrome pilot at the pinned revisions. Use synthetic
+data only. Standard automated checks cover selected contrast pairs and
+keyboard paths. Manual screen reader review is still recommended. Roll back
+the two UI snapshots and their locks together. Phase 20 has no database change.
+
 
 ## Phase 19 · Isolated issuer only
 

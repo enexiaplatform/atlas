@@ -1,3 +1,4 @@
+import { PanelHeading, ChoiceGroup } from './Design';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { apps } from './platform';
@@ -118,12 +119,13 @@ export function ActivityCenter({ workspaceId, token, expiresAt, label, onOpen }:
     </button>
     <dialog ref={dialog} className="enx-center" aria-labelledby={heading}
       onClose={() => show(false)} onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}>
-      <div className="enx-line"><h2 id={heading}>Activity center</h2>
-        <button type="button" onClick={() => dialog.current?.close()}>Close</button></div>
+      <PanelHeading id={heading} title="Activity center" close={() => dialog.current?.close()} />
       <p>{label}</p>
       <div className="enx-line">
+        <ChoiceGroup label="Activity view">
         <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>Notifications ({count})</button>
         <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>Activity</button>
+        </ChoiceGroup>
         <button type="button" disabled={busy} onClick={() => void sync()}>Refresh</button>
       </div>
       <p role="status">{busy ? 'Checking access…' : failure ? 'Unable to verify activity. Refresh to retry.'

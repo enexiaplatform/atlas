@@ -1,3 +1,4 @@
+import './enexia-design-tests.mjs';
 import './enexia-governance-tests.mjs';
 import { searchClient, spaces } from '../src/enexia/discovery.ts';
 import { entries, snapshot, unread } from '../src/enexia/activity.ts';

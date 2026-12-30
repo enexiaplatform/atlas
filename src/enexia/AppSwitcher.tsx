@@ -1,3 +1,4 @@
+import { AppMark, PanelHeading } from './Design';
 import { WorkspaceHome, type WorkspaceProps } from './WorkspaceHome';
 import { useId, useRef } from 'react';
 import { directory, type ShellContext } from './platform';
@@ -28,16 +29,13 @@ function LocalSwitcher({ context }: { context: ShellContext }) {
       </button>
       <dialog className="enx-dialog" ref={dialog} aria-labelledby={title}
         onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
-        <div className="enx-heading">
-          <h2 id={title}>Enexia apps</h2>
-          <button type="button" aria-label="Close Enexia apps" onClick={() => dialog.current?.close()}>×</button>
-        </div>
+        <PanelHeading id={title} title="Enexia apps" closeLabel="Close Enexia apps" close={() => dialog.current?.close()} />
         <p className="enx-context">
           {{ local: 'Local', demo: 'Demo', 'signed-in': 'Signed in' }[context.identity]}
           {' · '}<bdi>{context.workspace}</bdi>
         </p>
         {entries.map(({ id, name, purpose, current, href }) => {
-          const label = <><span className="enx-mark" aria-hidden="true">{name[0]}</span>
+          const label = <><AppMark name={name} />
             <span><strong>{name}</strong><small>{purpose}</small></span></>;
           return href ? (
             <a className="enx-row" key={id} href={href} target="_blank" rel="noopener noreferrer"

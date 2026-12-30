@@ -1,3 +1,5 @@
+import { ChoiceGroup, FilterField, PanelHeading } from './Design';
+import { matchesFilter } from './interaction';
 import { Governance } from './Governance';
 import { workspaceRequest } from './workspace';
 import { validateEvidence } from '../../enexia/governance.mjs';
@@ -106,6 +108,7 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
     }, 60000);
     return () => window.clearTimeout(timer);
   }, [data]);
+  const matches = data?.members.filter(m => matchesFilter(m.name, filter)) ?? [];
   const owner = data?.role === 'owner';
   const manage = owner || data?.role === 'admin';
   return <>
@@ -115,11 +118,9 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
       }}><ShieldCheck size={18} aria-hidden="true" /></button>
     <dialog className="enx-admin" ref={dialog} aria-labelledby={heading} onClose={erase}
       onKeyDown={e => e.stopPropagation()}>
-      <div className="ena-line">
-        <h2 id={heading}>Enexia administration</h2>
+      <PanelHeading id={heading} title="Enexia administration" close={() => dialog.current?.close()}>
         <button type="button" disabled={busy} onClick={() => void request()}>Refresh</button>
-        <button type="button" onClick={() => dialog.current?.close()}>Close</button>
-      </div>
+      </PanelHeading>
       <p role="status">{status}</p>
       {data && <>
         <p><strong>{data.organization}</strong> · {data.role} · Revision {data.revision}</p>
@@ -127,8 +128,8 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
           {data.governance.pauseConnections && 'Cross-app connections paused. '}
           {data.governance.restrictAI && 'External AI and review agents blocked. '}
           See Governance for details.</p>}
-        <div className="ena-line">{tabs.map(t => <button type="button" key={t} aria-pressed={tab === t}
-          onClick={() => { setTab(t); confirm(null); say(''); }}>{t}</button>)}</div>
+        <ChoiceGroup label="Administration sections">{tabs.map(t => <button type="button" key={t} aria-pressed={tab === t}
+          onClick={() => { setTab(t); confirm(null); say(''); }}>{t}</button>)}</ChoiceGroup>
         {busy ? null : pending ? <section>
           <h3>Confirm change</h3>
           <p>{pending.summary}</p>
@@ -138,10 +139,10 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
           </div>
         </section> : <section key={data.revision}>
           {tab === 'Members' && <>
-            <input type="search" aria-label="Find members" placeholder="Filter by name or email" value={filter}
-              onChange={e => setFilter(e.target.value)} />
-            <p>{data.members.filter(m => m.active).length} active · {data.members.length} directory members</p>
-            {data.members.filter(m => m.name.toLowerCase().includes(filter.trim().toLowerCase())).map(m =>
+            <FilterField label="Find members" placeholder="Filter by name or email" value={filter} change={setFilter} />
+            <p role="status">{filter.trim() ? matches.length ? matches.length + ' matching members' : 'No matching members.'
+              : data.members.filter(m => m.active).length + ' active · ' + data.members.length + ' directory members'}</p>
+            {matches.map(m =>
               <MemberRow key={m.id} member={m} data={data} propose={confirm} />)}
           </>}
           {tab === 'Organization' && <>

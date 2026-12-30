@@ -1,3 +1,4 @@
+import './foundation.css';
 import { useEffect, useState } from 'react';
 import { apps, type ActiveApp } from './platform';
 import { loadHome, type Organization, type Session } from './workspace';

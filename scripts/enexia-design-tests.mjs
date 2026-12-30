@@ -30,7 +30,10 @@ test('each shared stylesheet uses declared theme tokens and leaves host defaults
     const sheet = css(name);
     if (name !== 'foundation') assert.doesNotMatch(sheet, /#[\da-f]{3,8}\b/i);
     assert.doesNotMatch(sheet, /(?:^|\})\s*(?:html|body|:root|\*)\s*\{/m);
-    for (const [,key] of sheet.matchAll(/var\((--en-[\w-]+)/g)) assert.ok(tokens.has(key), name + ' ' + key);
+    for (const [,key] of sheet.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      if (name === 'foundation' && ['--enx-brand', '--enx-font'].includes(key)) continue;
+      assert.ok(tokens.has(key), name + ' ' + key);
+    }
   }
 });
 

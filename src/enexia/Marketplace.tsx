@@ -68,7 +68,7 @@ export function Marketplace({ home, host, token, back, launch, allowed, busy }: 
           <button type="button" disabled={saving} onClick={() => void save(pending)}>Confirm change</button></div>
       </section> : <>
         <div className="em-line">
-          <FilterField label="Search apps" placeholder="Search by app or purpose" value={query} change={search} />
+          <FilterField label="Search apps" placeholder="Search apps" value={query} change={search} />
           <select aria-label="App availability" value={filter} onChange={e => choose(e.target.value)}>
             <option>All</option><option>Released</option><option>Preview</option>
           </select>

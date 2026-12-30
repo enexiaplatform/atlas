@@ -1,10 +1,10 @@
 .enx-dialog.enx-home.ex-wide { width: min(950px, 96vw); padding: clamp(14px, 3.2vw, 28px); }
 .enx-home .ex-analytics-open {
   width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  margin-top: 12px; border: 1px solid var(--edge); background: var(--paper); color: var(--wine);
+  margin: 0; border: 1px solid var(--en-border); background: var(--en-paper); color: var(--en-brand);
   font: 14px/1.5 var(--en-font); padding: 13px; border-radius: 12px; cursor: pointer;
 }
-.enx-home .ex-analytics-open:hover { border-color: var(--wine); }
+.enx-home .ex-analytics-open:hover { border-color: var(--en-brand); }
 .enx-bi { font: 14px/1.5 var(--en-font); font-variant-numeric: tabular-nums; color: var(--en-ink); }
 .enx-bi * { box-sizing: border-box; min-width: 0; }
 .enx-bi .eb-row, .enx-bi .eb-controls, .enx-bi .eb-today {

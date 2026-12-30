@@ -80,7 +80,7 @@ button.enx-trigger:hover { background: var(--en-soft); color: var(--en-brand); }
 .en-market input { cursor: text; }
 .en-market button:hover { background: var(--en-brand); color: white; }
 
-.enx-home .ex-tools { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; }
+.enx-home .ex-tools { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 10px; }
 .enx-home .ex-tools button { flex-direction: column; align-items: flex-start; text-align: start; gap: 4px; }
 .enx-home .ex-tools button span { color: var(--en-muted); font-size: 13px; }
 .enx-home .ex-tools button:hover { background: var(--en-soft); }

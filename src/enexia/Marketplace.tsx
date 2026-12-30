@@ -1,3 +1,5 @@
+import { AppMark, FilterField, StatusBadge } from './Design';
+import { matchesFilter } from './interaction';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apps, type ActiveApp, type AppId } from './platform';
 import { marketplace, type Catalog } from './sdk';
@@ -13,6 +15,18 @@ export function Marketplace({ home, host, token, back, launch, allowed, busy }: 
   const [query, search] = useState('');
   const [filter, choose] = useState('All');
   const [pending, confirm] = useState<ActiveApp>();
+  const returnFocus = useRef<ActiveApp | undefined>(undefined);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const buttons = useRef(new Map<ActiveApp, HTMLButtonElement>());
+  useEffect(() => {
+    if (pending) {
+      returnFocus.current = pending;
+      cancelButton.current?.focus();
+    } else if (returnFocus.current) {
+      buttons.current.get(returnFocus.current)?.focus();
+      returnFocus.current = undefined;
+    }
+  }, [pending]);
   const [saving, wait] = useState(false);
   const [error, fail] = useState(false);
   const current = useRef<AbortController | null>(null);
@@ -38,7 +52,7 @@ export function Marketplace({ home, host, token, back, launch, allowed, busy }: 
   const rows = (Object.keys(apps) as AppId[]).filter(id => {
     const app = apps[id];
     return (filter === 'All' || (filter === 'Preview') === !app.available)
-      && (app.name + ' ' + app.purpose).toLowerCase().includes(query.trim().toLowerCase());
+      && matchesFilter(app.name + ' ' + app.purpose, query);
   });
   return <div className="en-market">
     <div className="em-line"><button type="button" disabled={busy || saving} onClick={back}>← Home</button>
@@ -50,29 +64,36 @@ export function Marketplace({ home, host, token, back, launch, allowed, busy }: 
         <p>{catalog?.installed.includes(pending)
           ? 'This stops organization access and connected workflows. Stored records and existing member assignments are retained.'
           : 'Existing member assignments take effect again. This does not grant access to unassigned members.'}</p>
-        <div className="em-line"><button type="button" disabled={saving} onClick={() => confirm(undefined)}>Cancel</button>
+        <div className="em-line"><button type="button" ref={cancelButton} disabled={saving} onClick={() => confirm(undefined)}>Cancel</button>
           <button type="button" disabled={saving} onClick={() => void save(pending)}>Confirm change</button></div>
       </section> : <>
         <div className="em-line">
-          <input type="search" aria-label="Search apps" placeholder="Search by app or purpose" value={query}
-            onChange={e => search(e.target.value)} />
+          <FilterField label="Search apps" placeholder="Search apps" value={query} change={search} />
           <select aria-label="App availability" value={filter} onChange={e => choose(e.target.value)}>
             <option>All</option><option>Released</option><option>Preview</option>
           </select>
         </div>
-        {!rows.length && <p role="status">No matching applications.</p>}
+        <p role="status">{rows.length ? rows.length + (rows.length === 1 ? ' application' : ' applications') : 'No matching applications.'}</p>
+        {!rows.length && <button type="button" onClick={() => { search(''); choose('All'); }}>Reset filters</button>}
         <div className="em-grid">{rows.map(id => {
           const app = apps[id];
           const active = app.available && home.apps.some(item => item === id) && allowed.some(item => item === id);
           const installed = catalog?.installed.includes(id);
           const manage = owner && id !== host && app.available && catalog?.registered.includes(id);
-          return <article key={id}>
-            <div className="em-line"><strong>{app.name}</strong><small>{!app.available ? 'Preview' : id === host ? 'Current'
-              : manage ? installed ? 'Enabled' : 'Disabled' : active ? 'Available' : 'No access'}</small></div>
+          const status = !app.available ? 'Preview' : id === host ? 'Current'
+            : manage ? installed ? 'Enabled' : 'Disabled' : active ? 'Available' : 'No access';
+          return <article key={id} aria-label={app.name}>
+            <div className="em-line"><AppMark name={app.name} />
+              <StatusBadge tone={id === host ? 'current' : active ? 'active' : 'neutral'}>{status}</StatusBadge></div>
+            <strong>{app.name}</strong>
             <p>{app.purpose}</p>
-            <div className="em-line">
+            <div className="em-line em-actions">
               {active && id !== host && <button type="button" disabled={busy} onClick={() => launch(id as ActiveApp)}>Open {app.name}</button>}
-              {manage && <button type="button" disabled={busy} onClick={() => confirm(id as ActiveApp)}>
+              {manage && <button type="button" ref={node => {
+                const key = id as ActiveApp;
+                if (node) buttons.current.set(key, node);
+                else buttons.current.delete(key);
+              }} disabled={busy} onClick={() => confirm(id as ActiveApp)}>
                 {installed ? 'Disable' : 'Enable'} {app.name}</button>}
             </div>
           </article>;

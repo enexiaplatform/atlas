@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './Design';
 import { Notifications } from './Notifications';
 import { Goals } from './Goals';
 import { useEffect, useRef, useState } from 'react';
@@ -34,10 +35,10 @@ function Trends({ report }: { report: Dashboard }) {
   const range = short(series[0].date) + ' – ' + short(series[last].date);
   return <section className="eb-trends" aria-label="Activity trend">
     <div className="eb-row"><h3>Activity trend</h3><small>{range} · UTC</small></div>
-    <div className="eb-tabs" role="group" aria-label="Trend measure">
+    <ChoiceGroup label="Trend measure">
       {labels.map((name, i) => <button type="button" key={name} aria-pressed={i === metric}
         onClick={() => choose(i)}>{name}</button>)}
-    </div>
+    </ChoiceGroup>
     <div className="eb-compare" aria-live="polite">
       <strong>{labels[metric]} · {coverage}/{2 * report.days} days captured</strong>
       {comparison ? <>
@@ -195,14 +196,14 @@ export function Analytics({ host, token, home, spaces, back }: Props) {
       <select value={workspaceId} aria-label="Analytics workspace" onChange={e => select(e.target.value)}>
         {spaces.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
-      <div className="eb-tabs">
+      <ChoiceGroup label="Activity scope">
         <button type="button" aria-pressed={scope === 'personal'} onClick={() => view('personal')}>My activity</button>
         {canTeam && <button type="button" aria-pressed={scope === 'team'} onClick={() => view('team')}>Workspace totals</button>}
-      </div>
-      <div className="eb-tabs" role="group" aria-label="Reporting period">
+      </ChoiceGroup>
+      <ChoiceGroup label="Reporting period">
         {([7, 30, 90] as const).map(value => <button type="button" key={value}
           aria-pressed={days === value} onClick={() => period(value)}>{value}d</button>)}
-      </div>
+      </ChoiceGroup>
     </div>
     {error ? <p role="alert">Could not verify this snapshot. Refresh data or reopen Enexia Home to check access.</p>
       : result?.key !== key ? <p role="status">Checking both applications…</p>

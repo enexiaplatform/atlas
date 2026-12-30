@@ -1,0 +1,126 @@
+/* The host can set --enx-brand and --enx-font on its shell. No document resets. */
+:where(.enx-dialog,.enx-entry,.enx-admin,.enx-center,.enx-search,.enx-links,.enx-control,.enx-bell,.enx-find,.enx-trigger,.enx-surface) {
+  --en-brand: var(--enx-brand, #762342);
+  --en-strong: #541631;
+  --en-soft: #f6eaf0;
+  --en-paper: #fcf9fa;
+  --en-surface: #ffffff;
+  --en-ink: #251e27;
+  --en-muted: #665764;
+  --en-border: #e3dbe1;
+  --en-field: #bca9b5;
+  --en-focus: #185e9f;
+  --en-success: #17665f;
+  --en-positive: #e5f4ef;
+  --en-warning: #814b09;
+  --en-error: #a12039;
+  --en-overlay: #1c101e80;
+  --en-shadow: 0 20px 72px #29102233;
+  --en-font: var(--enx-font, system-ui, sans-serif);
+  --en-radius: 10px;
+  --en-panel: 18px;
+  --en-space: 8px;
+  --en-target: 38px;
+}
+dialog:is(.enx-dialog,.enx-admin,.enx-center,.enx-search), .enx-surface {
+  color-scheme: light;
+  font: 14px/1.5 var(--en-font);
+  color: var(--en-ink);
+  background: var(--en-surface);
+  border: 1px solid var(--en-border);
+  border-radius: var(--en-panel);
+  box-shadow: var(--en-shadow);
+  margin: auto;
+  padding: clamp(16px, 3vw, 24px);
+  max-height: 90dvh;
+  max-width: 96vw;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: normal;
+  text-align: start;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+dialog:is(.enx-dialog,.enx-admin,.enx-center,.enx-search)::backdrop { background: var(--en-overlay); }
+:is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface),
+:is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) * { box-sizing: border-box; }
+:is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-surface) .enx-heading {
+  position: static; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 0 0 14px; border: 0; border-bottom: 1px solid var(--en-border);
+  height: auto; width: auto; color: var(--en-ink); background: var(--en-surface); box-shadow: none;
+}
+.enx-heading .enx-symbol {
+  display: grid; grid-template-columns: repeat(2, 8px); gap: 3px; flex: none;
+  background: var(--en-brand); padding: 8px; border-radius: 11px;
+}
+.enx-symbol i { width: 8px; height: 8px; border-radius: 2px; background: white; }
+.enx-symbol i:last-child { opacity: .55; transform: rotate(12deg); }
+.enx-heading h2[id] {
+  min-width: 0; flex: 1 1 110px; font: 700 20px/1.22 var(--en-font); letter-spacing: -.025em;
+  text-transform: none; margin: 0; color: var(--en-ink);
+}
+.enx-heading button.enx-close {
+  display: inline-grid; place-items: center; flex: none; width: var(--en-target);
+  min-height: var(--en-target); padding: 0; border-radius: var(--en-radius);
+  border: 1px solid var(--en-border); color: var(--en-muted); background: var(--en-surface); cursor: pointer;
+}
+.enx-heading button.enx-close:hover { background: var(--en-soft); color: var(--en-brand); }
+.enx-choices {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  background: var(--en-paper); padding: 4px; border-radius: 13px; border: 1px solid var(--en-border);
+}
+.enx-choices > button[type] {
+  display: inline-flex; flex: 1 0 auto; justify-content: center; align-items: center;
+  border: 0; background: transparent; margin: 0; padding: 7px 10px;
+  color: var(--en-muted); cursor: pointer; font: 600 13px/1.35 var(--en-font); border-radius: var(--en-radius);
+}
+.enx-choices > button[type]:hover { background: var(--en-soft); color: var(--en-brand); }
+.enx-choices > button[type][aria-pressed=true] { background: var(--en-brand); color: white; }
+.enx-filter {
+  display: flex; gap: var(--en-space); flex: 1 1 200px; min-width: 0; align-items: center;
+  padding-inline: 12px 4px; border: 1px solid var(--en-field); border-radius: var(--en-radius);
+  background: var(--en-surface); color: var(--en-muted);
+}
+.enx-filter > svg { flex: none; }
+.enx-filter input[type=search]:not([type=checkbox]) {
+  background: transparent; flex: 1 1 0; padding: 8px 0; min-width: 0; width: 0;
+  border: 0; outline: none; box-shadow: none; color: var(--en-ink); font: inherit;
+}
+.enx-filter input::-webkit-search-cancel-button { display: none; }
+.enx-filter:focus-within { outline: 3px solid var(--en-focus); outline-offset: 2px; }
+.enx-filter > button[type] { border: 0; color: var(--en-brand); background: transparent; padding: 5px 8px; }
+.enx-badge {
+  display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 50px;
+  font: 650 12px/1.4 var(--en-font); color: var(--en-muted); background: var(--en-paper);
+}
+.enx-badge[data-tone=current] { color: var(--en-brand); background: var(--en-soft); }
+.enx-badge[data-tone=active] { color: var(--en-success); background: var(--en-positive); }
+.enx-mark {
+  display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
+  background: var(--en-soft); color: var(--en-brand); border-radius: var(--en-radius);
+  font: 700 17px/1 var(--en-font);
+}
+:is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) :is(button,select,input:not([type=checkbox],[type=range],[type=radio])) {
+  max-width: 100%; min-height: var(--en-target); white-space: normal; font-family: var(--en-font);
+}
+:is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) :is(a,button,input,select,summary,textarea):focus-visible {
+  outline: 3px solid var(--en-focus); outline-offset: 2px;
+}
+:is(.enx-dialog,.enx-admin,.enx-center,.enx-search,.enx-surface) [role=alert] {
+  border-inline-start: 3px solid currentColor; padding-inline-start: 12px; color: var(--en-error);
+}
+@media (max-width: 600px), (pointer: coarse) {
+  :where(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) { --en-target: 44px; }
+  :is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) :is(input,select,textarea):not([type=checkbox]) { font-size: 16px; }
+  .enx-heading h2[id] { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.enx-dialog,.enx-admin,.enx-search,.enx-center,.enx-links,.enx-entry,.enx-surface) * {
+    scroll-behavior: auto; animation: none; transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .enx-choices > button[aria-pressed=true], .enx-badge, .enx-row[aria-current] { outline: 2px solid Highlight; }
+  .enx-symbol i { background: CanvasText; }
+}

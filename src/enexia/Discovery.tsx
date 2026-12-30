@@ -1,3 +1,4 @@
+import { PanelHeading, ChoiceGroup } from './Design';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Globe2 } from 'lucide-react';
 import { apps, type ActiveApp } from './platform';
@@ -84,8 +85,7 @@ export function Discovery({ host, initial, scopes, token, expiresAt, onAsset }: 
       }}><Globe2 size={17} aria-hidden="true" />{host === 'memoire' && 'Search Enexia'}</button>
     <dialog className="enx-search" ref={dialog} aria-labelledby={heading}
       onClose={() => { reset(); setTerm(''); }} onKeyDown={e => e.stopPropagation()}>
-      <div><h2 id={heading}>Search Enexia</h2>
-        <button type="button" onClick={() => dialog.current?.close()}>Close</button></div>
+      <PanelHeading id={heading} title="Search Enexia" close={() => dialog.current?.close()} />
       <p>Verified Atlas releases and your selected Memoire titles · up to 5 per app</p>
       <select aria-label="Search workspace" value={workspace}
         onChange={e => { reset(); setWorkspace(e.target.value); }}>
@@ -100,10 +100,10 @@ export function Discovery({ host, initial, scopes, token, expiresAt, onAsset }: 
       <p role="status">{status || notice || (items.length ? visible.length + ' results'
         : 'Enter at least two letters or numbers.')}</p>
       {authorized && items.length > 0 && <>
-        <div>{(['all', ...sources] as const).map(key => <button key={key} type="button"
+        <ChoiceGroup label="Result source">{(['all', ...sources] as const).map(key => <button key={key} type="button"
           aria-pressed={key === filter} onClick={() => { setFilter(key); setNotice(''); }}>
           {key === 'all' ? 'All' : apps[key].name} ({items.filter(i => key === 'all' || i.source === key).length})
-        </button>)}</div>
+        </button>)}</ChoiceGroup>
         <ul>{visible.map(hit => <li key={hit.source + hit.id}>
           <small>{apps[hit.source].name} · {hit.category}{hit.domain && ' · ' + hit.domain}
             {hit.version && ' · v' + hit.version}</small>

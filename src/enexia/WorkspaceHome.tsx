@@ -1,3 +1,4 @@
+import { AppMark, PanelHeading } from './Design';
 import { Marketplace } from './Marketplace';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apps, type ActiveApp, type ShellContext } from './platform';
@@ -23,6 +24,8 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
   const chosen = home?.organizations.find(item => item.id === selected);
   const host = context.app;
 
+  const visibleApps = home?.apps.filter(id => Object.hasOwn(apps, id) && apps[id].available
+    && (id === host || context.launch.includes(id))) ?? [];
   function reset() {
     current.current?.abort();
     current.current = null;
@@ -70,6 +73,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
   useEffect(() => {
     const close = () => { reset(); dialog.current?.close(); };
     const hide = () => { if (document.hidden) close(); };
+    if (dialog.current?.open) close();
     window.addEventListener('pagehide', close);
     document.addEventListener('visibilitychange', hide);
     return () => {
@@ -77,7 +81,7 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
       window.removeEventListener('pagehide', close);
       document.removeEventListener('visibilitychange', hide);
     };
-  }, []);
+  }, [host, workspace.token]);
   useEffect(() => {
     if (!home) return;
     const timer = window.setTimeout(() => dialog.current?.close(), 60000);
@@ -92,10 +96,8 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
     </button>
     <dialog ref={dialog} aria-labelledby={heading} className={spaces || market ? "enx-dialog enx-home ex-wide" : "enx-dialog enx-home"} onClose={reset}
       onKeyDown={event => event.stopPropagation()}>
-      <div className="enx-heading">
-        <h2 id={heading}>{market ? 'App Marketplace' : spaces ? 'Unified analytics' : 'Enexia Home'}</h2>
-        <button type="button" aria-label="Close Enexia Home" onClick={() => dialog.current?.close()}>×</button>
-      </div>
+      <PanelHeading id={heading} title={market ? 'App Marketplace' : spaces ? 'Unified analytics' : 'Enexia Home'}
+        closeLabel="Close Enexia Home" close={() => dialog.current?.close()} />
       {error ? <div><p role="alert">Access changed or could not be verified.</p>
         <button className="ex-action" type="button" onClick={refresh}>Check again</button></div>
         : !home ? <p role="status">Checking your organization…</p> : market ?
@@ -105,25 +107,27 @@ export function WorkspaceHome({ context, workspace }: { context: ShellContext; w
           <section className="ex-summary">
             <div><span>{apps[host].name} / {home.role}</span><h3>{home.organization}</h3>
               <p>{context.workspace}</p></div>
-            <strong>{home.apps.length}<small>{home.apps.length === 1 ? 'app' : 'apps'}</small></strong>
+            <strong>{visibleApps.length}<small>{visibleApps.length === 1 ? 'app' : 'apps'}</small></strong>
           </section>
+          <div className="ex-tools">
           {workspace.analytics && home.features?.includes('analytics') && <button type="button" disabled={busy}
             className="ex-analytics-open" onClick={() => void run(async signal => {
               const available = await workspace.analytics?.(signal);
               if (!available?.length) throw Error('No reporting workspace');
               if (!signal.aborted) analyze(available);
             })}><strong>Unified analytics</strong><span>View dashboard →</span></button>}
-          <h3>Quick actions</h3>
+          <button type="button" className="ex-analytics-open" disabled={busy} onClick={() => browse(true)}>
+            <strong>App Marketplace</strong><span>Browse apps →</span></button>
+          </div>
+          {workspace.shortcuts.length > 0 && <><h3>Quick actions</h3>
           <div className="ex-shortcuts">{workspace.shortcuts.map(item =>
             <button type="button" key={item.name} disabled={busy} onClick={() => {
               dialog.current?.close(); item.open();
             }}><strong>{item.name}</strong><small>{item.detail}</small></button>)}</div>
-          <button type="button" className="ex-analytics-open" disabled={busy} onClick={() => browse(true)}>
-            <strong>App Marketplace</strong><span>Browse apps →</span></button>
+          </>}
           <h3>Applications</h3>
-          {home.apps.map(id => {
-            if (!Object.hasOwn(apps, id) || !apps[id].available || (id !== host && !context.launch.includes(id))) return null;
-            const label = <><span className="enx-mark" aria-hidden="true">{apps[id].name[0]}</span>
+          {visibleApps.map(id => {
+            const label = <><AppMark name={apps[id].name} />
               <span><strong>{apps[id].name}</strong><small>{apps[id].purpose}</small></span></>;
             return id === host
               ? <div className="enx-row" key={id} aria-current="true">{label}<span>Current</span></div>

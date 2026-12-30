@@ -1,3 +1,4 @@
+import './foundation.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { entityTypes, relations, type Action, type Candidate, type Edge, type Kind, type Relation } from '../../enexia/entities.mjs';

@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './Design';
 import { useState } from 'react';
 import type { Report, Signal } from '../../enexia/insights.mjs';
 import './insights.css';
@@ -26,10 +27,10 @@ export function InsightReview({ report, refresh }: { report: Report; refresh: ()
       <div><dt>Documents</dt><dd>{sources.length}</dd></div>
       <div><dt>To check</dt><dd>{urgent.length}</dd></div>
     </dl>
-    {records.length > 0 && <div role="group" aria-label="Filter records" className="er-tabs">
+    {records.length > 0 && <ChoiceGroup label="Filter records">
       <button type="button" aria-pressed={!focus} onClick={() => filter(false)}>All records</button>
       <button type="button" aria-pressed={focus} onClick={() => filter(true)}>Needs review</button>
-    </div>}
+    </ChoiceGroup>}
     {!visible.length && <p role="status">{records.length ? 'No flagged links in this review.' : 'No current links.'}</p>}
     {visible.map((row, index) => <details key={row.kind + '-' + index} data-signal={row.signal}>
       <summary><span>{guidance[row.signal][0]}</span>

@@ -31,3 +31,8 @@ dialog.enx-admin {
 .enx-admin section { margin-top:18px; }
 .enx-control:focus-visible,.enx-admin :focus-visible { outline:3px solid #b66482; outline-offset:2px; }
 @media(max-width:420px) { dialog.enx-admin { padding:14px; } .enx-admin button { padding:7px; } }
+
+.enx-admin .ena-notice { border-left:3px solid #892d52; background:#fbf2f5; padding:10px 12px; color:#591837; }
+.enx-admin .ena-governance h3 { font-size:16px; margin:18px 0 6px; }
+.enx-admin .ena-governance .ena-rule { padding:14px 0; }
+.enx-admin .ena-governance button { min-height:40px; }

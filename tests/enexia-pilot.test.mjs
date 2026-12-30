@@ -148,8 +148,10 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
       assert.equal(p_command.request.document.id, teams[0].pin.assetId);
       return Response.json({ schema: "enexia.entities.v1", items: [] });
     }
-    if (p_command.action === "snapshot") return Response.json({
+    if (["snapshot", "evidence"].includes(p_command.action)) return Response.json({
       ...rights, actor: p_user, members: [], audit: [], apps: ["atlas"], departments: [],
+      governance: { organizationId: p_organization, pauseConnections: false, restrictAI: false,
+        reviewedAt: null, reviewedRevision: null, current: false, scope: "a".repeat(64) },
     });
     return new Response(null, { status: 403 });
   }
@@ -173,6 +175,15 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
   });
   const snapshot = { action: "snapshot" };
   assert.equal((await control(snapshot)).status, 200);
+  const evidence = { action: "evidence", revision: 1, expected: idp.org.id };
+  const report = await control(evidence);
+  assert.equal(report.status, 200);
+  const projection = await report.json();
+  assert.equal(projection.schema, "enexia.governance.v1");
+  assert.equal(projection.status.organizationId, idp.org.id);
+  assert.ok(!JSON.stringify(projection).includes(idp.userId));
+  assert.equal((await control({ ...evidence, expected: randomUUID() })).status, 403);
+  assert.equal((await control({ ...evidence, action: "guard", key: "restrictAI", enabled: true })).status, 403);
   assert.equal((await control({ ...snapshot, userId: randomUUID() })).status, 400);
   assert.equal((await control({ action: "bind" })).status, 400);
   assert.equal((await control(snapshot, { origin: "https://foreign.example.test" })).status, 403);

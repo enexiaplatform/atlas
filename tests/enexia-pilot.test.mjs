@@ -176,9 +176,9 @@ test("managed Atlas sessions recheck app policy, admin rights and individual cro
   const snapshot = { action: "snapshot" };
   assert.equal((await control(snapshot)).status, 200);
   const evidence = { action: "evidence", revision: 1, expected: idp.org.id };
-  const report = await control(evidence);
-  assert.equal(report.status, 200);
-  const projection = await report.json();
+  const evidenceResponse = await control(evidence);
+  assert.equal(evidenceResponse.status, 200);
+  const projection = await evidenceResponse.json();
   assert.equal(projection.schema, "enexia.governance.v1");
   assert.equal(projection.status.organizationId, idp.org.id);
   assert.ok(!JSON.stringify(projection).includes(idp.userId));

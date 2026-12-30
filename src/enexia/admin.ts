@@ -1,3 +1,4 @@
+import { validateGovernance, type Governance } from '../../enexia/governance.mjs';
 import type { ActiveApp } from './platform';
 
 export type Role = 'owner' | 'admin' | 'auditor' | 'member';
@@ -11,7 +12,7 @@ type Audit = {
   app: ActiveApp; target: string; previous: unknown; updated: unknown;
 };
 export type Snapshot = Access & {
-  actor: string; apps: ActiveApp[]; members: Member[];
+  governance: Governance; actor: string; apps: ActiveApp[]; members: Member[];
   departments: { id: string; name: string }[]; audit: Audit[];
 };
 
@@ -35,5 +36,8 @@ export async function adminRequest(host: ActiveApp, token: string | undefined,
       || !Array.isArray(data.features)) throw Error('Invalid policy');
   if (body.action !== 'access' && (data.role === 'member'
       || ![data.audit, data.members, data.departments, data.apps].every(Array.isArray))) throw Error('Invalid roster');
+  if (body.action !== 'access') {
+    validateGovernance(data.governance, data.revision, typeof body.expected === "string" ? body.expected : data.governance.organizationId);
+  }
   return data as Snapshot;
 }

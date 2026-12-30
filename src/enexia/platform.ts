@@ -1,6 +1,6 @@
 import { defineApps } from './sdk.ts';
 /** Enexia shell v1. No dependency on a host router, storage, auth SDK or database. */
-export const version = '18.0.1';
+export const version = '19.0.0';
 
 export const apps = defineApps({
   memoire: { name: 'Memoire', purpose: 'Sales and follow-up', available: true },

@@ -79,8 +79,9 @@ begin
   if not found then raise exception 'Analytics unavailable' using errcode='42501'; end if;
   -- Hide gaps after a pause. Do not compare partial enablement days.
   select greatest(since_day,(max(changed_at) at time zone 'UTC')::date) into since_day
-    from enexia_private.policy_log where org_id=tenant and operation='toggle'
-      and target in ('memoire','atlas','analytics','references','automation','links') and previous<>updated;
+    from enexia_private.policy_log where org_id=tenant and previous<>updated and (
+      (operation='toggle' and target in ('memoire','atlas','analytics','references','automation','links'))
+      or (operation='guard' and target='pauseConnections'));
   with people as (
     select b.user_id from enexia_private.entity_owners b
       join enexia_private.entitlements e using(org_id,user_id)

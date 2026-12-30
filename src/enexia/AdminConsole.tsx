@@ -1,10 +1,13 @@
+import { Governance } from './Governance';
+import { workspaceRequest } from './workspace';
+import { validateEvidence } from '../../enexia/governance.mjs';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { apps, type ActiveApp } from './platform';
 import { adminRequest, type Snapshot, type Member } from './admin';
 import './admin.css';
 
-const tabs = ['Members', 'Organization', 'Applications', 'Audit'] as const;
+const tabs = ['Members', 'Organization', 'Applications', 'Governance', 'Audit'] as const;
 const integrations = { references: 'Reference previews', automation: 'Review watches',
   activity: 'Activity center', discovery: 'Unified search', links: 'Entity links', insights: 'Cross-app insights',
   copilot: 'Copilot · local briefs', generation: 'Copilot · external AI (Groq)',
@@ -34,6 +37,32 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
     setFilter('');
     say('');
   }
+  async function download() {
+    if (!data || current.current) return;
+    const job = new AbortController();
+    current.current = job;
+    setBusy(true);
+    say('Verifying evidence…');
+    try {
+      const expected = data.governance.organizationId;
+      const revision = data.revision;
+      const response = await workspaceRequest(host, token, { action: 'evidence', expected, revision }, job.signal);
+      const report = validateEvidence(response, products, expected, revision);
+      if (job.signal.aborted || current.current !== job) return;
+      const link = document.createElement('a');
+      link.download = 'enexia-review-' + revision + '.json';
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+      try { link.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); }
+      say('Evidence prepared at revision ' + revision + '.');
+    } catch {
+      if (!job.signal.aborted) {
+        setData(null);
+        say('Unable to verify this report. Refresh before downloading again.');
+      }
+    } finally {
+      if (current.current === job) { current.current = null; setBusy(false); }
+    }
+  }
   async function request(change?: Change) {
     if (current.current) return;
     const job = new AbortController();
@@ -59,6 +88,7 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
   }
   useEffect(() => {
     const close = () => { erase(); dialog.current?.close(); };
+    close();
     const hide = () => { if (document.hidden) close(); };
     window.addEventListener('pagehide', close);
     document.addEventListener('visibilitychange', hide);
@@ -67,7 +97,7 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
       window.removeEventListener('pagehide', close);
       document.removeEventListener('visibilitychange', hide);
     };
-  }, [token]);
+  }, [host, token]);
   useEffect(() => {
     if (!data) return;
     const timer = window.setTimeout(() => {
@@ -93,9 +123,13 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
       <p role="status">{status}</p>
       {data && <>
         <p><strong>{data.organization}</strong> · {data.role} · Revision {data.revision}</p>
+        {(data.governance.pauseConnections || data.governance.restrictAI) && <p className="ena-notice">
+          {data.governance.pauseConnections && 'Cross-app connections paused. '}
+          {data.governance.restrictAI && 'External AI and review agents blocked. '}
+          See Governance for details.</p>}
         <div className="ena-line">{tabs.map(t => <button type="button" key={t} aria-pressed={tab === t}
           onClick={() => { setTab(t); confirm(null); say(''); }}>{t}</button>)}</div>
-        {pending ? <section>
+        {busy ? null : pending ? <section>
           <h3>Confirm change</h3>
           <p>{pending.summary}</p>
           <div className="ena-line">
@@ -141,6 +175,7 @@ export function AdminConsole({ host, token }: { host: ActiveApp; token?: string 
                 })}>{active ? 'Disable' : 'Enable'} {label}</button>}
               </div>)}
           </>}
+          {tab === 'Governance' && <Governance data={data} propose={confirm} download={() => void download()} />}
           {tab === 'Audit' && <>
             <p>Latest 50 changes · UTC</p>
             {!data.audit.length && <p>No changes recorded.</p>}

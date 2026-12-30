@@ -1,3 +1,4 @@
+import { governanceCommand, evidence, validateGovernance } from './governance.mjs';
 import { readJson } from './transport.mjs';
 import { createHmac } from 'node:crypto';
 import { exact, requireValid, uuid } from './contracts.mjs';
@@ -13,6 +14,7 @@ const roles = ['member', 'auditor', 'admin', 'owner'];
 // request. No client command contains a caller, organization or access proof.
 export function command(value) {
   const action = value?.action;
+  if (['guard','attest','evidence'].includes(action)) return governanceCommand(value);
   if (action === 'access' || action === 'snapshot' || action === 'workspace') {
     exact(value, ['action']);
     return value;
@@ -108,6 +110,11 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
   const linked = (id, target) => origins.has(app) && origins.has(target) && app !== target
     && organizations.find(org => org.id === id)?.apps.includes(target);
   async function request({ organizationId, subject, accessToken, session }, input = { action: 'access' }) {
+    const governance = ['guard','attest','evidence'].includes(input.action);
+    if (governance) {
+      governanceCommand(input);
+      requireValid(input.expected === organizationId);
+    }
     const marketplace = ['catalog','installation'].includes(input.action);
     if (marketplace) {
       command(input);
@@ -184,9 +191,16 @@ export function policyClient({ env, app, issuer, apiKey, organizations, send = f
       }
       if (['bind', 'access'].includes(input.action)) exact(data, ['organization', 'role', 'features', 'revision']);
       else {
-        exact(data, ['actor', 'role', 'organization', 'revision', 'apps', 'features', 'members', 'departments', 'audit']);
+        exact(data, ['actor', 'role', 'organization', 'revision', 'apps', 'features', 'members', 'departments', 'audit', 'governance']);
+        validateGovernance(data.governance, data.revision, organizationId);
         requireValid(data.actor === userId && data.role !== 'member'
           && [data.apps, data.members, data.departments, data.audit].every(Array.isArray));
+        if (input.action === 'evidence') return evidence(data, apps, organizationId, input.revision);
+        if (governance) {
+          requireValid(data.role === 'owner' && data.revision === input.revision + 1);
+          if (input.action === 'guard') requireValid(data.governance[input.key] === input.enabled);
+          else requireValid(data.governance.current && data.governance.scope === input.scope);
+        }
       }
     }
     return data;

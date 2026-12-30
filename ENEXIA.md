@@ -1,4 +1,65 @@
-# Enexia v18 · App Marketplace and SDK
+# Enexia v19 · Organization governance
+
+## Phase 19 · Isolated issuer only
+
+Open **Enexia administration → Governance** in Memoire or Atlas. Each host
+authenticates the caller independently. The shared issuer resolves the current
+organization, provider, membership, role and client before applying a policy.
+
+| Capability | Owner | Admin | Auditor | Member |
+| --- | --- | --- | --- | --- |
+| Read governance and download aggregate evidence | Yes | Yes | Yes | No |
+| Change safeguards or confirm a review | Yes | No | No | No |
+| Use features subject to existing access rules | Yes | Yes | Yes | Yes |
+
+- **Pause connections** removes connected feature grants and peer launches for
+  the whole organization. Pending launch hints are removed. Authorized users
+  retain native app access and owners can resume via either host. Independent
+  browser sessions and data remain in place.
+- **Restrict AI** masks external generation and review agents at the issuer,
+  including reservation and approval paths. Local briefs remain subject to
+  existing access checks. Both controls default off and override configured
+  grants. Lifting them restores only eligible operations. An external request
+  already sent cannot be recalled.
+- **Access review** records an owner's confirmation in the revision log.
+  Check Members, Applications and Governance before confirming. The pilot
+  review interval is 90 days. A later policy revision or changed directory
+  scope makes the review due again. A due review is advisory and never grants
+  or removes access. Reload on conflict or uncertain delivery.
+- **Evidence** requires a new authorized read at the displayed revision.
+  The enexia.governance.v1 JSON contains the canonical organization ID, UTC
+  issue time, controls, review status, active role totals, assigned active
+  accounts per app (including assignments retained while disabled), and
+  continuity of the most recent 50 policy revisions. Counts can identify
+  small groups. Store and expire downloads according to local policy.
+  Names, user IDs, emails, scope digests, record content, prompts, credentials
+  and raw audit details are excluded. The report is unsigned. Coverage counts
+  cannot establish tamper resistance, legal compliance or certification.
+
+### Adoption and rollback
+
+Use a **fresh, disposable issuer** with the updated administration and analytics
+initializers in the existing bootstrap order. Both hosts must use release 19.0.0.
+Keep hosted integrations disabled until provisioning and recovery are rehearsed.
+No in-place database upgrade is provided. Reverting just one host can break
+the snapshot contract. To end the rehearsal, disable both isolated routes and
+discard their disposable database. Restore the matching v18.0.1 pair with
+its previous isolated database if needed. Never restore over live records.
+
+### Integrating another application
+
+Register the host in the reviewed app and identity directories. Add its own
+issuer credential and server-side session checks before enabling it. Register
+the client in the issuer allowlist and specify which app grants each new
+workflow requires. The current workflow pair remains Memoire and Atlas.
+Reuse governanceCommand, validateGovernance, evidence and validateEvidence
+with an explicit released-app list. Bind the transport to the signed-in
+organization. Validate scope and revision before sending any result. Reuse
+Governance.tsx with host-specific confirmation and download callbacks.
+Verify isolation, blocked operations, stale revisions, review expiry and
+export redaction on two organizations before release. Adding a manifest
+alone conveys no rights.
+
 
 Memoire owns the source for this small release. Atlas vendors the same files so a
 checkout needs neither a package token nor a network call to the other app.
@@ -8,7 +69,7 @@ Keep organization and workspace IDs,
 customer content, credentials and role decisions out of launch URLs. App links
 grant no API rights. Every destination resolves its own session and membership.
 
-## Phase 1–18 integration candidate · 18.0.1
+## Historical integration baseline · 18.0.1
 
 This review snapshot includes the original host prerequisites and the complete
 Enexia stack. The original phase branches remain available for individual review.

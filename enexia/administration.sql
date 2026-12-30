@@ -7,7 +7,10 @@ create table enexia_private.policies (
   label text not null check(length(btrim(label)) between 1 and 80),
   revision integer not null default 1,
   apps text[] not null default array['memoire','atlas'],
-  features text[] not null default '{}'
+  features text[] not null default '{}',
+  pause_connections boolean not null default false,
+  restrict_ai boolean not null default false,
+  reviewed_revision integer, reviewed_at timestamptz, reviewed_scope text
 );
 create table enexia_private.policy_clients (
   org_id uuid references enexia_private.policies on delete cascade,
@@ -70,13 +73,30 @@ create table enexia_private.launches (
 alter table enexia_private.launches enable row level security;
 revoke all on enexia_private.launches from public, anon, authenticated, service_role;
 
+-- Bind an owner review to the actual directory and configured grants.
+-- No email addresses, credentials, prompts or raw roster are stored in the receipt.
+create function enexia_private.review_scope(tenant uuid)
+returns text language sql stable set search_path='' as $$
+  select encode(sha256(convert_to(jsonb_build_array(
+    p.canonical_id,p.apps,p.features,p.pause_connections,p.restrict_ai,
+    (select jsonb_agg(jsonb_build_array(m.user_id,e.role,e.active,e.department,e.apps,e.connected)
+       order by m.user_id)
+     from public.organization_memberships m left join enexia_private.entitlements e using(org_id,user_id)
+     where m.org_id=p.org_id and btrim(m.role::text)<>'')
+  )::text,'UTF8')),'hex') from enexia_private.policies p where p.org_id=tenant
+$$;
+revoke all on function enexia_private.review_scope(uuid) from public,anon,authenticated,service_role;
+
 -- Resolve live membership on every request. An organization grant is an upper
 -- bound and never creates an underlying workspace role.
 create function enexia_private.authority(tenant uuid, person uuid, client text)
 returns jsonb language sql stable security definer set search_path='' as $$
   select jsonb_build_object('role',e.role,'organization',p.label,'revision',p.revision,
-    'features',case when e.connected and p.apps @> array['memoire','atlas']
-        and e.apps @> array['memoire','atlas'] then p.features else '{}'::text[] end)
+    'features',case when not p.pause_connections and e.connected and p.apps @> array['memoire','atlas']
+        and e.apps @> array['memoire','atlas'] then
+          case when p.restrict_ai then array_remove(array_remove(p.features,'generation'),'agents')
+               else p.features end
+        else '{}'::text[] end)
   from enexia_private.policies p
   join enexia_private.entitlements e on e.org_id=p.org_id
   join public.organization_memberships m on m.org_id=e.org_id and m.user_id=e.user_id
@@ -98,7 +118,7 @@ begin
   select p.canonical_id into result from enexia_private.policies p
     join enexia_private.entitlements e using(org_id)
     where p.org_id=item.org_id and p.revision=item.revision and e.user_id=item.user_id
-      and e.connected and enexia_private.authority(p.org_id,e.user_id,item.source_app) is not null
+      and not p.pause_connections and e.connected and enexia_private.authority(p.org_id,e.user_id,item.source_app) is not null
       and enexia_private.authority(p.org_id,e.user_id,p_app) is not null;
   return result;
 end;
@@ -158,6 +178,7 @@ declare
   roster jsonb;
   divisions jsonb;
   history jsonb;
+  scope_now text;
 begin
   select p.org_id into tenant from enexia_private.policies p
     join enexia_private.organizations o using(org_id)
@@ -184,7 +205,7 @@ begin
     end if;
   end if;
   -- Serialize mutations per tenant, then re-read the actor under the lock.
-  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent','analytics','notifications','catalog') then
+  if op in ('access','inspect','bind','snapshot','workspace','launch','entities','insights','reserve','agent','analytics','notifications','catalog','evidence') then
     select * into pol from enexia_private.policies where org_id=tenant for share;
   else
     select * into pol from enexia_private.policies where org_id=tenant for update;
@@ -264,7 +285,7 @@ begin
       from enexia_private.policy_clients k
       join enexia_private.entitlements e using(org_id)
       where k.org_id=tenant and e.user_id=p_user and k.app=any(pol.apps)
-        and k.app=any(e.apps) and (k.app=p_app or e.connected);
+        and k.app=any(e.apps) and (k.app=p_app or (e.connected and not pol.pause_connections));
     if op='workspace' then return rights || jsonb_build_object('apps',choices); end if;
     choice := p_command->>'target';
     if choice is null or choice=p_app or not (choice=any(choices))
@@ -282,6 +303,15 @@ begin
   if actor_role not in ('owner','admin','auditor') then
     raise exception 'Administration unavailable' using errcode='42501';
   end if;
+  if op in ('guard','attest','evidence') then
+    if (op<>'evidence' and actor_role<>'owner')
+       or p_command->>'expected' is distinct from pol.canonical_id::text then
+      raise exception 'Governance unavailable' using errcode='42501';
+    end if;
+    if (p_command->>'revision')::int is distinct from pol.revision then
+      raise exception 'Refresh required' using errcode='PT409';
+    end if;
+  end if;
   if op in ('catalog','installation') then
     if actor_role<>'owner' or (p_command->>'expected')::uuid is distinct from pol.canonical_id then
       raise exception 'Marketplace unavailable' using errcode='42501';
@@ -298,14 +328,40 @@ begin
       op := 'toggle';
     end if;
   end if;
-  if op not in ('snapshot','catalog') then
+  if op not in ('snapshot','catalog','evidence') then
     if actor_role='auditor' then raise exception 'Read only' using errcode='42501'; end if;
     expected := (p_command->>'revision')::int;
     if expected is distinct from pol.revision then raise exception 'Refresh required' using errcode='PT409'; end if;
     label_value := btrim(p_command->>'name');
     if op in ('rename','department') and (label_value is null or length(label_value) not between 1 and 80
       or label_value ~ '[[:cntrl:]]') then raise exception 'Invalid name' using errcode='22023'; end if;
-    if op='rename' and actor_role='owner' then
+    if op='guard' and actor_role='owner' then
+      object_id := p_command->>'key';
+      revised := p_command->'enabled';
+      if jsonb_typeof(revised) is distinct from 'boolean' or object_id is null
+         or object_id not in ('pauseConnections','restrictAI') then
+        raise exception 'Unknown control' using errcode='42501';
+      end if;
+      prior := to_jsonb(case when object_id='pauseConnections' then pol.pause_connections else pol.restrict_ai end);
+      if prior=revised then raise exception 'Already applied' using errcode='PT409'; end if;
+      if object_id='pauseConnections' then
+        update enexia_private.policies set pause_connections=(revised='true'::jsonb) where org_id=tenant;
+        delete from enexia_private.launches where org_id=tenant;
+      else
+        update enexia_private.policies set restrict_ai=(revised='true'::jsonb) where org_id=tenant;
+      end if;
+    elsif op='attest' and actor_role='owner' then
+      scope_now := enexia_private.review_scope(tenant);
+      if p_command->'confirmed' is distinct from 'true'::jsonb or scope_now is null
+         or p_command->>'scope' is distinct from scope_now then
+        raise exception 'Refresh required' using errcode='PT409';
+      end if;
+      object_id := 'accessReview';
+      prior := to_jsonb(pol.reviewed_revision);
+      revised := to_jsonb(pol.revision+1);
+      update enexia_private.policies set reviewed_at=clock_timestamp(), reviewed_revision=revision+1,
+        reviewed_scope=scope_now where org_id=tenant;
+    elsif op='rename' and actor_role='owner' then
       object_id := 'organization';
       prior := to_jsonb(pol.label);
       revised := to_jsonb(label_value);
@@ -395,7 +451,13 @@ begin
     select revision,changed_at,actor,app,operation,target,previous,updated from enexia_private.policy_log
       where org_id=tenant order by revision desc limit 50
   ) v;
+  scope_now := enexia_private.review_scope(tenant);
   return jsonb_build_object('organization',pol.label,'revision',pol.revision,'role',actor_role,'actor',p_user,
+    'governance',jsonb_build_object('organizationId',pol.canonical_id,'scope',scope_now,
+      'pauseConnections',pol.pause_connections,'restrictAI',pol.restrict_ai,
+      'reviewedAt',pol.reviewed_at,'reviewedRevision',pol.reviewed_revision,
+      'current',coalesce(pol.reviewed_revision=pol.revision and pol.reviewed_scope=scope_now
+        and pol.reviewed_at>clock_timestamp()-interval '90 days',false)),
     'apps',pol.apps,'features',pol.features,'members',roster,'departments',divisions,'audit',history);
 end;
 $$;

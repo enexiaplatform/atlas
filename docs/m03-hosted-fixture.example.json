@@ -1,0 +1,156 @@
+{
+  "environment": "isolated-hosted-staging",
+  "atlasOrigin": "https://atlas-preview.invalid",
+  "memoireOrigin": "https://memoire-preview.invalid",
+  "tenants": {
+    "aster": {
+      "atlasWorkspace": "",
+      "memoireWorkspace": "",
+      "asset": "",
+      "textFile": "",
+      "textSha256": "",
+      "marker": "M03-ASTER-ONLY",
+      "quotaAssets": ["", ""]
+    },
+    "birch": {
+      "atlasWorkspace": "",
+      "memoireWorkspace": "",
+      "asset": "",
+      "textFile": "",
+      "textSha256": "",
+      "marker": "M03-BIRCH-ONLY"
+    }
+  },
+  "priorCheckpoint": "",
+  "expectedAsterVersion": null,
+  "revisionPublishedUtc": "",
+  "revocationNotifiedUtc": "",
+  "rateLimit": {
+    "sourceOneRunRef": "",
+    "sourceTwoRunRef": "",
+    "sourceOneStatus": null,
+    "sourceTwoStatus": null
+  },
+  "operations": {
+    "roles": {
+      "platform": {
+        "onCallRef": ""
+      },
+      "database": {
+        "onCallRef": ""
+      },
+      "atlas": {
+        "onCallRef": ""
+      },
+      "memoire": {
+        "onCallRef": ""
+      },
+      "identity": {
+        "onCallRef": ""
+      },
+      "security": {
+        "onCallRef": ""
+      },
+      "productOwner": {
+        "onCallRef": ""
+      }
+    },
+    "alerts": {
+      "stalePoll": {
+        "runRef": "",
+        "receiptRef": "",
+        "triggeredUtc": "",
+        "acknowledgedUtc": ""
+      },
+      "credentialRejected": {
+        "runRef": "",
+        "receiptRef": "",
+        "triggeredUtc": "",
+        "acknowledgedUtc": ""
+      },
+      "readiness": {
+        "runRef": "",
+        "receiptRef": "",
+        "triggeredUtc": "",
+        "acknowledgedUtc": ""
+      },
+      "backupStale": {
+        "runRef": "",
+        "receiptRef": "",
+        "triggeredUtc": "",
+        "acknowledgedUtc": ""
+      }
+    }
+  },
+  "recovery": {
+    "priorSnapshotIds": {
+      "atlas": "",
+      "memoire": ""
+    },
+    "approvalRef": "",
+    "source": {
+      "atlas": {
+        "instanceId": "",
+        "hashes": {}
+      },
+      "memoire": {
+        "instanceId": "",
+        "hashes": {}
+      }
+    },
+    "restored": {
+      "atlas": {
+        "instanceId": "",
+        "hashes": {}
+      },
+      "memoire": {
+        "instanceId": "",
+        "hashes": {}
+      }
+    },
+    "scopes": {
+      "aster": {
+        "atlasMaxSequence": null,
+        "memoireCheckpoint": null
+      },
+      "birch": {
+        "atlasMaxSequence": null,
+        "memoireCheckpoint": null
+      }
+    },
+    "checks": {
+      "readiness": {
+        "runRef": "",
+        "status": ""
+      },
+      "isolation": {
+        "runRef": "",
+        "status": ""
+      },
+      "withdrawal": {
+        "runRef": "",
+        "status": ""
+      },
+      "revocation": {
+        "runRef": "",
+        "status": ""
+      },
+      "catchUp": {
+        "runRef": "",
+        "status": ""
+      },
+      "receiptUniqueness": {
+        "runRef": "",
+        "status": ""
+      }
+    },
+    "missingCommits": {
+      "atlas": null,
+      "memoire": null
+    },
+    "commonBackupCutUtc": "",
+    "outageUtc": "",
+    "detectionUtc": "",
+    "readyUtc": ""
+  }
+}

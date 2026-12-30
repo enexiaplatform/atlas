@@ -1,0 +1,122 @@
+{
+  "environment": "isolated-hosted-staging",
+  "status": "proposed-unbound",
+  "data": "synthetic-only",
+  "controls": {
+    "autoDeploy": false,
+    "productionDeploy": false,
+    "liveMigration": false,
+    "binaryIngestion": false,
+    "automaticMerge": false,
+    "releaseAndRestoreApprover": "Product Owner"
+  },
+  "atlas": {
+    "gitHeadBinding": {
+      "source": "successful exact-head Verify Atlas workflow",
+      "artifact": "atlas-m03-release-binding",
+      "file": "release-binding.json",
+      "field": "atlasGitHead"
+    },
+    "hostingProject": null,
+    "origin": null,
+    "postgresProject": null,
+    "database": "postgres",
+    "issuerOrigin": null,
+    "migrationRole": "atlas_migrator",
+    "loginRole": "atlas_stage_web",
+    "gatewayRole": "atlas_gateway",
+    "scopedRole": "atlas_runtime",
+    "migrations": [
+      "001_atlas.sql",
+      "002_provenance.sql",
+      "003_workspace.sql",
+      "004_workspace_tools.sql"
+    ],
+    "serverEnv": [
+      "ATLAS_DATABASE_URL",
+      "ATLAS_SUPABASE_URL",
+      "ATLAS_SUPABASE_ANON_KEY"
+    ],
+    "settings": {
+      "ATLAS_ENVIRONMENT": "staging",
+      "ATLAS_STAGING_DATABASE": "postgres",
+      "NODE_ENV": "production",
+      "sslmode": "verify-full"
+    },
+    "trustedProxyIp": null,
+    "hostingRegion": "sin1",
+    "proposedProject": "atlas-m03-staging",
+    "postgresRegion": "ap-southeast-1"
+  },
+  "memoire": {
+    "gitHead": "ba21eda1a16a0d1fd19c58cf9f73bb9c81c4f732",
+    "hostingProject": null,
+    "origin": null,
+    "supabaseProject": null,
+    "issuerOrigin": null,
+    "migrationRole": "isolated Supabase migration operator",
+    "requestRole": "authenticated",
+    "dataApiHook": "memoire_private.apply_workspace_data_scope",
+    "serverEnv": [
+      "SUPABASE_URL",
+      "VITE_SUPABASE_ANON_KEY",
+      "MEMOIRE_ATLAS_MAPPING",
+      "MEMOIRE_ATLAS_CONSUMER_KEY",
+      "MEMOIRE_ATLAS_PROGRESS_KEY",
+      "MEMOIRE_ATLAS_EDGE_KEY"
+    ],
+    "migrations": [
+      "20261114115138_memoire_personal_workspace_records.sql",
+      "20261116042500_native_workspace_data_scope.sql",
+      "20261116051000_enable_native_workspace_data_api.sql",
+      "20261123010000_atlas_reference_receipts.sql",
+      "20261125010000_atlas_consumer_state.sql"
+    ],
+    "hostingRegion": "sin1",
+    "proposedProject": "memoire-m03-staging",
+    "postgresRegion": "ap-southeast-1",
+    "buildEnv": ["VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"]
+  },
+  "scheduler": {
+    "enabled": false,
+    "target": null,
+    "intervalMinutes": 5,
+    "concurrency": 1,
+    "script": "scripts/poll-atlas-reference.mjs",
+    "env": [
+      "MEMOIRE_RECEIVER_ORIGIN",
+      "MEMOIRE_POLL_WORKSPACE",
+      "MEMOIRE_POLL_TOKEN",
+      "MEMOIRE_RECEIVER_EDGE_KEY"
+    ],
+    "tokenSource": "fresh authenticated synthetic Memoire user session per tick via staging secret store"
+  },
+  "ingress": {
+    "mode": "protected staging hostnames",
+    "allowDirectOrigin": false,
+    "sendCredentialsToRedirects": false,
+    "atlasBodyMaximumBytes": 6291456,
+    "atlasDecodedFileMaximumBytes": 4194304
+  },
+  "monitoring": {
+    "atlas": ["/api/health/live", "/api/health/ready"],
+    "memoire": "/api/commercial?resource=atlas-reference&diagnostics=1",
+    "missedPollAlertMinutes": 15,
+    "credentialRejectionAlert": "immediate",
+    "logSecrets": false
+  },
+  "recovery": {
+    "approvedTarget": null,
+    "backupFrequencyMinutes": 30,
+    "rpoMinutes": 60,
+    "rtoMinutes": 120,
+    "retentionDays": 7,
+    "mode": "coordinated encrypted points with writer and poller fencing",
+    "rollback": "switch approved protected origins to last verified application and matched restored database pair"
+  },
+  "identity": {
+    "accessTokenSeconds": 900,
+    "revocationTargetMinutes": 15,
+    "mappingMode": "explicit tenant binding"
+  }
+}
